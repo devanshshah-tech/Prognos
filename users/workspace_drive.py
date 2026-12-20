@@ -14,6 +14,7 @@ from google_auth_oauthlib.flow import Flow
 
 from .drive_storage import API, SCOPES, DriveStorageError, PrivateDriveStorage, drive_session
 from .models import HospitalDriveConnection
+from .case_numbers import ANAND
 
 
 GOOGLE_TOKEN_URI = 'https://oauth2.googleapis.com/token'
@@ -98,6 +99,49 @@ class RevokedHospitalDriveGrant(DriveStorageError):
         self.current.update(state=HospitalDriveConnection.State.RECONNECT)
 
 
+class OriginalDriveStorage(PrivateDriveStorage):
+    def session(self):
+        connection = HospitalDriveConnection.objects.filter(
+            kind=HospitalDriveConnection.Kind.ORIGINAL, hospital__legacy_capture_location=ANAND).first()
+        if connection is None:
+            return super().session()
+        if connection.state != HospitalDriveConnection.State.CONNECTED or connection.root_id != self.root_folder_id:
+            raise DriveStorageError('The original hospital storage needs to reconnect.', diagnostic_code='auth_refresh_failed')
+        return drive_session(credentials_for(connection))
+
+
+def verify_original_drive(connection, credentials, known_photos, sample):
+    # Reauthorize existing IDs through the new credential. No new root or
+    # location is created, and legacy file paths and markers remain unchanged.
+    storage = PrivateDriveStorage('', settings.DRIVE_ROOT_FOLDER_ID, settings.DRIVE_LOCATION_FOLDER_IDS)
+    if connection.root_id and connection.root_id != storage.root_folder_id:
+        raise DriveStorageError('The configured original Drive root changed.')
+    connection.root_id = storage.root_folder_id
+    with drive_session(credentials) as session:
+        for folder_id in [storage.root_folder_id, *storage.location_folder_ids.values()]:
+            with storage._request(session, 'GET', API + '/' + folder_id,
+                    params={'fields': 'ownedByMe,shared,trashed,mimeType,parents'}) as response:
+                metadata = response.json()
+            if (metadata.get('ownedByMe') is not True or metadata.get('shared') is not False
+                    or metadata.get('trashed') or metadata.get('mimeType') != 'application/vnd.google-apps.folder'
+                    or (folder_id != storage.root_folder_id and storage.root_folder_id not in metadata.get('parents', []))):
+                raise DriveStorageError('An original private storage folder could not be verified.')
+        for name in known_photos:
+            storage._metadata(session, name)
+        # Verify write/read/delete using only a synthetic photograph.
+        file_id = storage._create(session, {
+            'name': f'verification-{uuid.uuid4().hex}.jpg', 'parents': [connection.root_id],
+            'mimeType': 'image/jpeg',
+        }, sample)
+        try:
+            with storage._request(session, 'GET', API + '/' + file_id, params={'alt': 'media'}) as response:
+                if response.content != sample:
+                    raise DriveStorageError('Storage verification did not match the test upload.')
+        finally:
+            with storage._request(session, 'DELETE', API + '/' + file_id):
+                pass
+
+
 class HospitalDriveStorage(PrivateDriveStorage):
     def __init__(self, connection):
         self.connection = connection
@@ -105,7 +149,8 @@ class HospitalDriveStorage(PrivateDriveStorage):
 
     def session(self):
         connection = HospitalDriveConnection.objects.filter(pk=self.connection.pk,
-            hospital_id=self.connection.hospital_id, state=HospitalDriveConnection.State.CONNECTED).first()
+            hospital_id=self.connection.hospital_id, kind=HospitalDriveConnection.Kind.WORKSPACE,
+            state=HospitalDriveConnection.State.CONNECTED).first()
         if connection is None:
             raise DriveStorageError('The hospital needs to reconnect Google Drive.', diagnostic_code='auth_refresh_failed')
         return drive_session(credentials_for(connection))

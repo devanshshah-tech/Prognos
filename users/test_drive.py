@@ -136,3 +136,40 @@ class OriginalDriveReconnectTests(SimpleTestCase):
                 self.assertIn('synthetic-root', (Path(path) / '.env.local').read_text())
                 self.assertEqual(create.call_count, 1)
                 self.assertEqual(request.call_args_list[-1].args[1], 'DELETE')
+
+
+@override_settings(DRIVE_ROOT_FOLDER_ID='synthetic-root',
+                   DRIVE_LOCATION_FOLDER_IDS={'AnandHospital':'synthetic-location'})
+class BrowserOriginalDriveVerificationTests(SimpleTestCase):
+    def test_original_verification_checks_folders_and_known_reference_before_synthetic_write(self):
+        from types import SimpleNamespace
+        from .workspace_drive import verify_original_drive
+        connection = SimpleNamespace(root_id='')
+        root = MagicMock()
+        root.__enter__.return_value = root
+        root.json.return_value = {'ownedByMe': True, 'shared': False,
+                                  'mimeType': 'application/vnd.google-apps.folder'}
+        location = MagicMock()
+        location.__enter__.return_value = location
+        location.json.return_value = {**root.json.return_value, 'parents':['synthetic-root']}
+        read = MagicMock()
+        read.__enter__.return_value = read
+        read.content = b'synthetic-jpeg'
+        cleanup = MagicMock()
+        cleanup.__enter__.return_value = cleanup
+        with patch('users.workspace_drive.drive_session'), \
+                patch.object(PrivateDriveStorage, '_request', side_effect=[root, location, read, cleanup]) as request, \
+                patch.object(PrivateDriveStorage, '_metadata') as metadata, \
+                patch.object(PrivateDriveStorage, '_create', return_value='synthetic-verification') as create:
+            verify_original_drive(connection, object(), ['drive/synthetic-known'], b'synthetic-jpeg')
+            self.assertEqual(connection.root_id, 'synthetic-root')
+            self.assertEqual(metadata.call_args.args[1], 'drive/synthetic-known')
+            self.assertEqual(create.call_args.args[1]['parents'], ['synthetic-root'])
+            self.assertEqual(request.call_args_list[-1].args[1], 'DELETE')
+        root.json.return_value['shared'] = True
+        with patch('users.workspace_drive.drive_session'), \
+                patch.object(PrivateDriveStorage, '_request', return_value=root), \
+                patch.object(PrivateDriveStorage, '_create') as create:
+            with self.assertRaises(DriveStorageError):
+                verify_original_drive(connection, object(), [], b'synthetic-jpeg')
+            create.assert_not_called()

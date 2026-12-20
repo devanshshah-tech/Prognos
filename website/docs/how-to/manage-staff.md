@@ -1,6 +1,6 @@
 # Manage staff and assistant access
 
-Use your hospital administrator account. The main homepage contains the clinical actions available to you. Open your hospital from **Hospital workspaces** to manage its staff, assistants, treatment sites, settings and photo storage.
+Use your hospital administrator account. If you treat patients, choose **Set myself as default treating doctor** on the homepage or select yourself in Hospital settings. A verified Drive connection and active default treating doctor activate a new workspace. An existing administrator does not need a separate doctor invitation. The main homepage contains the clinical actions available to you. Open your hospital from **Hospital workspaces** to manage its staff, assistants, treatment sites, settings and photo storage.
 
 ## Invite a doctor
 

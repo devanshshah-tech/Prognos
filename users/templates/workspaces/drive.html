@@ -4,10 +4,22 @@
 <section class="card">
   <h1>Photo storage</h1>
   {% if hospital.legacy_drive_authorized %}
-    <p><strong>Google Drive is authorized</strong> for this hospital&rsquo;s existing patient records.</p>
+    <p><strong>{% if original_connection.state == 'reconnect' %}Google Drive needs reconnection{% else %}Google Drive is authorized{% endif %}</strong> for this hospital&rsquo;s existing patient records.</p>
     {% if original_storage_email %}<p>Existing storage Google account &middot; {{ original_storage_email }}</p>{% endif %}
     {% if uses_original_storage %}
-      <p>This hospital uses its existing Google Drive connection for patient photographs. Reauthorization requires the original storage account through the server storage setup.</p>
+      <p>This hospital uses its existing Google Drive connection for patient photographs.</p>
+      {% if original_connection %}<p><strong>{{ original_connection.get_state_display }}</strong></p>{% endif %}
+      <p>Reconnect using the original storage Google account. Existing folders and photographs are retained.</p>
+      {% if can_reconnect_original and drive_configured %}
+        <form method="post" action="{% url 'begin_drive_connection' hospital.pk %}">
+          {% csrf_token %}<input type="hidden" name="kind" value="original">
+          <button{% if original_connection.state != 'reconnect' %} class="secondary"{% endif %}>Reconnect Google Drive</button>
+        </form>
+      {% elif original_storage_email %}
+        <p>Sign in with the original storage Google account to reconnect. {% if not drive_configured %}Workspace OAuth setup is unavailable.{% endif %}</p>
+      {% else %}
+        <p>The original storage account must be configured before browser reconnection is available.</p>
+      {% endif %}
     {% else %}
       <p>Existing-record authorization is managed centrally. Workspace uploads use a separate connection.</p>
     {% endif %}

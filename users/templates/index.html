@@ -38,9 +38,14 @@
     </div>
     {% for workspace in admin_workspaces %}
       {% if admin_workspaces|length > 1 %}<h2>{{ workspace.hospital.name }}</h2><a class="button secondary" href="{{ workspace.access_url }}">Manage access</a>{% endif %}
+      {% if workspace.can_set_default %}
+        <form method="post" action="{% url 'set_self_default_doctor' workspace.hospital.pk %}" class="actions">
+          {% csrf_token %}<button class="secondary">Set myself as default treating doctor</button>
+        </form>
+      {% endif %}
       {% if workspace.can_capture or workspace.personal or workspace.organization %}
       {% if not workspace.available %}
-        <p class="notice">{% if not workspace.clinical_enabled %}Clinical tools for {{ workspace.hospital.name }} are awaiting activation.{% else %}Sign in with your authenticator to use the clinical tools for {{ workspace.hospital.name }}.{% endif %}</p>
+        <p class="notice">{% if not workspace.clinical_enabled %}Clinical tools for {{ workspace.hospital.name }} are awaiting activation. {% if not workspace.storage_ready %}{% if workspace.is_owner %}<a href="{% url 'hospital_drive_settings' workspace.hospital.pk %}">Connect photo storage</a>{% else %}Ask a hospital administrator to connect photo storage{% endif %} and select an active default treating doctor in Hospital settings.{% else %}Select an active default treating doctor in Hospital settings.{% endif %}{% else %}Sign in with your authenticator to use the clinical tools for {{ workspace.hospital.name }}.{% endif %}</p>
       {% endif %}
       {% if workspace.can_capture %}
         {% if workspace.available %}<a class="button" href="{% url 'workspace_submit_patient_details' workspace.hospital.pk %}">New patient visit</a>{% else %}<button disabled>New patient visit</button>{% endif %}

@@ -4,6 +4,9 @@
 <section class="card">
   <h1>Manage staff</h1>
   {% if owner %}<p>Default treating doctor: {{ hospital.default_doctor|default:"Unselected" }}. <a href="{% url 'hospital_settings' hospital.pk %}">Change default doctor</a></p>{% endif %}
+  {% if can_set_default %}<form method="post" action="{% url 'set_self_default_doctor' hospital.pk %}">
+    {% csrf_token %}<button class="secondary">Set myself as default treating doctor</button>
+  </form>{% endif %}
   <form method="post">{% csrf_token %}{{ form.as_p }}<button>Invite doctor</button></form>
   <p>Ask the recipient to sign in with the invited Google account and accept in Hospital workspaces.</p>
 </section>

@@ -32,6 +32,7 @@ class Hospital(models.Model):
     time_zone = models.CharField(max_length=64, default='Asia/Kolkata', validators=[validate_time_zone])
     active = models.BooleanField(default=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
+    clinical_enabled = models.BooleanField(default=False)
     logo = models.BinaryField(null=True)
     legacy_drive_authorized = models.BooleanField(default=False)
     legacy_capture_location = models.CharField(max_length=32, choices=LOCATION_CHOICES,
@@ -162,6 +163,10 @@ class VisitReviewGrant(models.Model):
 
 
 class HospitalDriveConnection(models.Model):
+    class Kind(models.TextChoices):
+        WORKSPACE = 'workspace', 'Workspace'
+        ORIGINAL = 'original', 'Original records'
+
     class State(models.TextChoices):
         CONNECTED = 'connected', 'Connected'
         RECONNECT = 'reconnect', 'Reconnect required'
@@ -169,14 +174,18 @@ class HospitalDriveConnection(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     hospital = models.ForeignKey(Hospital, on_delete=models.PROTECT, related_name='drive_connections')
     owner_email = models.EmailField()
-    google_subject = models.CharField(max_length=255, unique=True)
+    google_subject = models.CharField(max_length=255)
+    kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.WORKSPACE)
     root_id = models.CharField(max_length=255)
     credential = models.BinaryField()
     version = models.PositiveIntegerField(default=1)
     state = models.CharField(max_length=12, choices=State.choices, default=State.CONNECTED)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=['hospital'], name='one_drive_connection_per_hospital')]
+        constraints = [
+            models.UniqueConstraint(fields=['hospital', 'kind'], name='one_drive_connection_per_kind'),
+            models.UniqueConstraint(fields=['google_subject', 'kind'], name='one_drive_owner_per_kind'),
+        ]
 
 
 class HospitalDriveAttempt(models.Model):
@@ -189,5 +198,7 @@ class HospitalDriveAttempt(models.Model):
     encrypted_verifier = models.BinaryField()
     nonce = models.CharField(max_length=64)
     connection_version = models.PositiveIntegerField(default=0)
+    kind = models.CharField(max_length=12, choices=HospitalDriveConnection.Kind.choices,
+                            default=HospitalDriveConnection.Kind.WORKSPACE)
     expires_at = models.DateTimeField(db_index=True)
     consumed_at = models.DateTimeField(null=True, blank=True)

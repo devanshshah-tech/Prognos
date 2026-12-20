@@ -22,7 +22,7 @@ from .models import (
 )
 from .workspace_access import (
     active_memberships, allowed_visits, can_manage_staff, can_review_hospital_visits, can_capture_visits, clinical_membership,
-    has_workspace_mfa, is_platform_admin,
+    enable_ready_workspace, has_workspace_mfa, hospital_clinical_enabled, is_platform_admin,
     pending_platform_admin, platform_selected_hospital, recent_admin_google_signin, verified_google_accounts,
     workspace_clinical_available, workspace_membership,
 )
@@ -202,7 +202,20 @@ def accept_hospital_invitation(request, invitation_id):
             defaults={'role': invite.role, 'google_subject': subject, 'clinical_name': clinical_name,
                       'can_treat': invite.role in (ROLES.DOCTOR, ROLES.OWNER), 'assistant_batch': invite.assistant_batch})
         if not created:
-            return HttpResponse('Ask a hospital administrator to manage your existing membership.', status=409)
+            if not member.active or member.google_subject != subject:
+                return HttpResponse('Your existing membership must be restored by an authorized administrator.', status=409)
+            if member.role in ADMIN_ROLES and invite.role == ROLES.DOCTOR:
+                if response := mfa_required(request):
+                    return response
+                invite.revoked_at = timezone.now()
+                invite.save(update_fields=['revoked_at'])
+                audit(request, 'hospital_redundant_doctor_invitation_removed', hospital, invite.pk)
+                messages.info(request, 'You already have an administrator membership. Set yourself as the default treating doctor to use your clinical tools.'
+                    if member.role == ROLES.OWNER else
+                    'You already have an access manager membership. Your hospital administrator can enable treating access.')
+                return redirect('index')
+            if member.role != invite.role:
+                return HttpResponse('You already have a different role in this hospital. Ask your hospital administrator to revoke the redundant invitation.', status=409)
         invite.accepted_by = request.user
         invite.save(update_fields=['accepted_by'])
         audit(request, 'hospital_invitation_accepted', hospital, member.pk)
@@ -255,7 +268,8 @@ def platform_member_groups(hospital):
                 continue
             status = 'Revoked' if invite.revoked_at else 'Expired' if invite.expires_at <= now else 'Invited'
             rows.append({'email': invite.email, 'role': invite.get_role_display(),
-                         'status': status, 'expires': invite.expires_at})
+                         'status': status, 'expires': invite.expires_at,
+                         'invitation_id': invite.pk if not invite.revoked_at and invite.role != ROLES.OWNER else None})
         if ROLES.ASSISTANT in roles and hospital.legacy_capture_location == ANAND:
             for grant in AssistantAccess.objects.order_by('email'):
                 status = ('Revoked' if grant.revoked else 'Expired' if grant.expires_at <= now
@@ -319,7 +333,7 @@ def platform_hospital_access(request, hospital_id):
                 except (ValueError, TypeError):
                     return HttpResponseBadRequest('Invalid invitation.')
                 invite = get_object_or_404(hospital.invitations, pk=invitation_id,
-                    role=ROLES.OWNER, accepted_by__isnull=True, revoked_at__isnull=True)
+                    accepted_by__isnull=True, revoked_at__isnull=True)
                 invite.revoked_at = timezone.now()
                 invite.save(update_fields=['revoked_at'])
                 audit(request, 'hospital_invitation_revoked', hospital, invite.pk)
@@ -362,6 +376,7 @@ def platform_hospital_access(request, hospital_id):
         'hospital': hospital, 'form': form, 'owner_members': owner_members, 'owner_invites': owner_invites,
         'active_owner_count': owner_members.filter(active=True, user__is_active=True).count(),
         'now': timezone.now(), 'member_groups': platform_member_groups(hospital),
+        'manage_invitations': hospital.active,
     })
 
 
@@ -375,7 +390,7 @@ def hospital_home(request, hospital_id, clinical_dashboard=False):
     else:
         member = workspace_membership(request, hospital_id)
         hospital = member.hospital
-    clinical = settings.HOSPITAL_WORKSPACES_ENABLED if platform_hospital else workspace_clinical_available(member)
+    clinical = hospital_clinical_enabled(hospital) if platform_hospital else workspace_clinical_available(member)
     doctor = member is not None and member.role == ROLES.DOCTOR
     manages_staff = not platform_hospital and member is not None and can_manage_staff(member)
     if clinical_dashboard and manages_staff:
@@ -404,6 +419,16 @@ def hospital_logo(request, hospital_id):
     return HttpResponse(bytes(hospital.logo), content_type='image/jpeg')
 
 
+def revoke_self_doctor_invitations(request, hospital):
+    emails = verified_google_accounts(request)
+    invitations = hospital.invitations.filter(role=ROLES.DOCTOR, email__in=emails,
+        accepted_by__isnull=True, revoked_at__isnull=True)
+    for invitation in invitations:
+        invitation.revoked_at = timezone.now()
+        invitation.save(update_fields=['revoked_at'])
+        audit(request, 'hospital_redundant_doctor_invitation_removed', hospital, invitation.pk)
+
+
 @login_required
 @require_http_methods(['GET', 'POST'])
 def hospital_settings(request, hospital_id):
@@ -418,15 +443,39 @@ def hospital_settings(request, hospital_id):
             fields.append('logo')
         with transaction.atomic():
             Hospital.objects.select_for_update().get(pk=hospital_id)
-            staff_member(request, hospital_id, owner_only=True)
+            owner = staff_member(request, hospital_id, owner_only=True)
             if hospital.default_doctor_id and not hospital.memberships.filter(
                     pk=hospital.default_doctor_id, active=True, user__is_active=True, can_treat=True).exists():
                 form.add_error('default_doctor', 'Choose an active doctor in this hospital.')
                 return render_form(request, 'Hospital settings', form, hospital)
             hospital.save(update_fields=fields)
+            enable_ready_workspace(hospital)
+            if hospital.default_doctor_id == owner.pk and 'default_doctor' in form.changed_data:
+                revoke_self_doctor_invitations(request, hospital)
             audit(request, 'hospital_settings_changed', hospital, hospital.pk)
         return redirect('hospital_home', hospital_id=hospital_id)
     return render_form(request, 'Hospital settings', form, hospital)
+
+
+@login_required
+@require_POST
+def set_self_default_doctor(request, hospital_id):
+    staff_member(request, hospital_id, owner_only=True)
+    if response := mfa_required(request):
+        return response
+    with transaction.atomic():
+        hospital = get_object_or_404(Hospital.objects.select_for_update(), pk=hospital_id, active=True)
+        member = staff_member(request, hospital_id, owner_only=True)
+        if not member.can_treat:
+            member.can_treat = True
+            member.save(update_fields=['can_treat'])
+        hospital.default_doctor = member
+        hospital.save(update_fields=['default_doctor'])
+        enable_ready_workspace(hospital)
+        revoke_self_doctor_invitations(request, hospital)
+        audit(request, 'hospital_default_doctor_selected', hospital, member.pk)
+    messages.success(request, 'You are the default treating doctor for this hospital.')
+    return redirect('index')
 
 
 @login_required
@@ -449,7 +498,9 @@ def hospital_staff(request, hospital_id):
                 Q(role__in=ADMIN_ROLES) | Q(expires_at__gt=timezone.now()),
                 email=email, accepted_by__isnull=True, revoked_at__isnull=True,
             ).exclude(role=role).exists()
-            if different_role:
+            if hospital.memberships.filter(user__email__iexact=email).exists():
+                form.add_error('email', 'This account already has a hospital membership. Administrators can treat patients using their existing membership and select themselves in Hospital settings.')
+            elif different_role:
                 form.add_error('email', 'This account already has an invitation for a different role.')
             else:
                 invite = new_invitation(hospital, email, role)
@@ -461,6 +512,7 @@ def hospital_staff(request, hospital_id):
     return render(request, 'workspaces/staff.html', {
         'hospital': hospital, 'form': form, 'staff': staff, 'invitations': invites,
         'owner': owner,
+        'can_set_default': owner and (not member.can_treat or hospital.default_doctor_id != member.pk),
     })
 
 

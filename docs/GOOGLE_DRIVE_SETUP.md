@@ -25,7 +25,7 @@ The command opens a browser and binds a temporary callback to the loopback inter
 .venv\Scripts\python.exe manage.py connect_drive --expected-email YOUR-ORIGINAL-STORAGE-EMAIL --reconnect
 ```
 
-Reconnection verifies the Google identity, original private root and configured locations, and a synthetic upload/read/delete before replacing the local credential. Keep the verified email in `DRIVE_STORAGE_OWNER_EMAIL` and configure this value on the host if it is available. The original storage owner approves consent in the browser. For Render, update the existing secret file through the deployment storage procedure only after verification; no root, location or photograph IDs change.
+Reconnection verifies the Google identity, original private root and configured locations, and a synthetic upload/read/delete before replacing the local credential. Keep the verified email in `DRIVE_STORAGE_OWNER_EMAIL` and configure this value on the host if it is available. The original storage owner can also reauthorize from Photo storage using the configured storage Web OAuth client. Browser reconnection validates the same original private root and location IDs, representative existing photo references and a synthetic write/read/delete before activating a separate encrypted original-storage credential. Use the same Google Cloud project and configured verified original owner. The operator command remains available for host-side recovery before initial browser reconnection. For Render, update the existing secret file through the deployment storage procedure only after verification; no root, location or photograph IDs change.
 
 Then run:
 

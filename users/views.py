@@ -25,7 +25,7 @@ from .models import Patient, Photo, AuditEvent, Visit, Hospital, HospitalDriveCo
 from .services import compress_photos, open_photo, photo_thumbnail, save_submission
 from .workspace_access import (
     active_memberships, allowed_visits, can_manage_staff, can_review_hospital_visits, can_capture_visits, can_review_organization, clinical_membership,
-    has_workspace_mfa, platform_selected_hospital, platform_status,
+    has_workspace_mfa, hospital_clinical_enabled, platform_selected_hospital, platform_status,
     uses_original_anand_capture, workspace_clinical_available, workspace_display_role,
 )
 from .workspace_forms import AnandCaptureForm, HospitalCaptureForm
@@ -106,6 +106,12 @@ def index(request):
                         'legacy_access': legacy_access,
                         'available': workspace_clinical_available(member) and mfa,
                         'clinical_enabled': workspace_clinical_available(member),
+                        'is_owner': member.role == HospitalMembership.Role.OWNER,
+                        'can_set_default': member.role == HospitalMembership.Role.OWNER and
+                            (not member.can_treat or workspace.default_doctor_id != member.pk) and mfa,
+                        'storage_ready': original or workspace.drive_connections.filter(
+                            kind=HospitalDriveConnection.Kind.WORKSPACE,
+                            state=HospitalDriveConnection.State.CONNECTED).exists(),
                         'can_capture': can_capture_visits(member) and not (original and submit),
                         'personal': member.can_treat and (member.pk == workspace.default_doctor_id or
                             (member.role == HospitalMembership.Role.MANAGER and not can_review_organization(member))),
@@ -136,9 +142,9 @@ def review_scope(request, hospital_id, *, personal=False):
         if not can_review(request.user):
             raise PermissionDenied
         return None, Visit.objects.filter(patient__hospital__isnull=True), True
-    if settings.HOSPITAL_WORKSPACES_ENABLED and not personal:
+    if not personal:
         hospital = platform_selected_hospital(request, hospital_id)
-        if hospital is not None:
+        if hospital is not None and hospital_clinical_enabled(hospital):
             return hospital, Visit.objects.filter(patient__hospital=hospital), False
     member = clinical_membership(request, hospital_id)
     if not (member.can_treat if personal else can_review_hospital_visits(member)):
@@ -430,8 +436,13 @@ def submit_patient_details(request, hospital_id=None):
             if 'application/json' in request.headers.get('Accept', ''):
                 return JsonResponse({'redirect_url': destination}, status=201)
             return redirect(destination)
-    ready = (not member or original_capture
-             or member.hospital.drive_connections.filter(state=HospitalDriveConnection.State.CONNECTED).exists())
+    if not member or original_capture:
+        ready = settings.PHOTO_STORAGE != 'drive' or not HospitalDriveConnection.objects.filter(
+            kind=HospitalDriveConnection.Kind.ORIGINAL, hospital__legacy_capture_location=ANAND,
+            state=HospitalDriveConnection.State.RECONNECT).exists()
+    else:
+        ready = member.hospital.drive_connections.filter(kind=HospitalDriveConnection.Kind.WORKSPACE,
+            state=HospitalDriveConnection.State.CONNECTED).exists()
     return render(request, 'patient_form.html', {'form': form, 'uploads_enabled': settings.CLINICAL_UPLOADS_ENABLED and ready,
         'workspace_storage_ready': ready,
         **clinical_navigation(request, member.hospital if member else None)})

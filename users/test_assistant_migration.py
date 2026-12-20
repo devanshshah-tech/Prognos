@@ -153,3 +153,26 @@ class AssistantRoleMigrationTests(TransactionTestCase):
         self.assertIsNone(stored.deleted_at)
         self.assertTrue(after.get_model("users", "Patient").objects.filter(
             pk=patient.pk, hospital_id=suspended.pk).exists())
+
+
+    def test_individual_workspace_activation_migration_preserves_existing_connections(self):
+        self.addCleanup(call_command, "migrate", "users", interactive=False, verbosity=0)
+        before = self.migrate("0016_hospital_deleted_at")
+        hospitals = before.get_model("users", "Hospital")
+        ready = hospitals.objects.create(name="Synthetic ready")
+        pending = hospitals.objects.create(name="Synthetic pending")
+        user = before.get_model("auth", "User").objects.create(username="synthetic-owner")
+        member = before.get_model("users", "HospitalMembership").objects.create(
+            hospital=ready, user=user, role="owner", can_treat=True, google_subject="synthetic-subject")
+        ready.default_doctor_id = member.pk
+        ready.save(update_fields=["default_doctor"])
+        drive = before.get_model("users", "HospitalDriveConnection").objects.create(
+            hospital=ready, google_subject="synthetic-subject", owner_email="synthetic@example.test",
+            root_id="synthetic-root", credential=b"synthetic")
+        after = self.migrate("0017_original_drive_and_clinical_activation")
+        self.assertTrue(after.get_model("users", "Hospital").objects.get(pk=ready.pk).clinical_enabled)
+        self.assertFalse(after.get_model("users", "Hospital").objects.get(pk=pending.pk).clinical_enabled)
+        preserved = after.get_model("users", "HospitalDriveConnection").objects.get(pk=drive.pk)
+        self.assertEqual(preserved.kind, "workspace")
+        self.assertEqual(preserved.root_id, "synthetic-root")
+        self.assertEqual(bytes(preserved.credential), b"synthetic")

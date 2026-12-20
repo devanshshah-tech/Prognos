@@ -68,10 +68,11 @@ STORAGES = {'default': {'BACKEND': 'users.storage.PrivateFileStorage'},
     'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'}}
 PHOTO_STORAGE = os.getenv('PHOTO_STORAGE', 'filesystem')
 DRIVE_STORAGE_OWNER_EMAIL = os.getenv('DRIVE_STORAGE_OWNER_EMAIL', '')
+DRIVE_ROOT_FOLDER_ID = os.getenv('DRIVE_ROOT_FOLDER_ID', '')
 DRIVE_LOCATION_FOLDER_IDS = {name: os.getenv(key, '') for name, key in (
     ('AnandHospital', 'DRIVE_ANAND_FOLDER_ID'), ('TribhuvandasFoundation', 'DRIVE_TF_FOLDER_ID'))}
 if PHOTO_STORAGE == 'drive':
-    STORAGES['default'] = {'BACKEND': 'users.drive_storage.PrivateDriveStorage', 'OPTIONS': {
+    STORAGES['default'] = {'BACKEND': 'users.workspace_drive.OriginalDriveStorage', 'OPTIONS': {
         'credentials_file': os.environ['DRIVE_CREDENTIALS_FILE'],
         'root_folder_id': os.environ['DRIVE_ROOT_FOLDER_ID'],
         'location_folder_ids': DRIVE_LOCATION_FOLDER_IDS,

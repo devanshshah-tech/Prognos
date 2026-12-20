@@ -13,7 +13,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from .case_numbers import ANAND, TF
-from .models import Hospital, HospitalInvitation, HospitalMembership, PlatformAdministrator, Visit, VisitReviewGrant
+from .models import Hospital, HospitalDriveConnection, HospitalInvitation, HospitalMembership, PlatformAdministrator, Visit, VisitReviewGrant
 
 
 def authoritative_google_email(profile, email):
@@ -163,8 +163,26 @@ def can_review_organization(member):
     return member.role == HospitalMembership.Role.OWNER or (can_manage_staff(member) and member.review_all)
 
 
+def hospital_clinical_enabled(hospital):
+    return settings.HOSPITAL_WORKSPACES_ENABLED or hospital.clinical_enabled
+
+
+def enable_ready_workspace(hospital):
+    # Called while holding the hospital row lock by the owner setup flows.
+    if (not hospital.clinical_enabled and hospital.active and not uses_original_anand_capture(hospital)
+            and hospital.default_doctor_id
+            and hospital.memberships.filter(pk=hospital.default_doctor_id, active=True,
+                user__is_active=True, can_treat=True).exists()
+            and hospital.drive_connections.filter(kind=HospitalDriveConnection.Kind.WORKSPACE,
+                state=HospitalDriveConnection.State.CONNECTED).exists()):
+        hospital.clinical_enabled = True
+        hospital.save(update_fields=['clinical_enabled'])
+        return True
+    return False
+
+
 def workspace_clinical_available(member):
-    return settings.HOSPITAL_WORKSPACES_ENABLED or (
+    return hospital_clinical_enabled(member.hospital) or (
         (member.can_treat or can_review_organization(member)) and uses_original_anand_capture(member.hospital))
 
 

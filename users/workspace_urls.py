@@ -22,6 +22,7 @@ urlpatterns = [
     path('workspaces/<uuid:hospital_id>/clinical/', views.hospital_home, {'clinical_dashboard': True},
          name='hospital_clinical_dashboard'),
     path('workspaces/<uuid:hospital_id>/logo/', views.hospital_logo, name='hospital_logo'),
+    path('workspaces/<uuid:hospital_id>/default-doctor/self/', views.set_self_default_doctor, name='set_self_default_doctor'),
     path('workspaces/<uuid:hospital_id>/settings/', views.hospital_settings, name='hospital_settings'),
     path('workspaces/<uuid:hospital_id>/drive/', drive.hospital_drive_settings, name='hospital_drive_settings'),
     path('workspaces/<uuid:hospital_id>/drive/connect/', drive.begin_drive_connection, name='begin_drive_connection'),

@@ -13,7 +13,7 @@ from django.utils import timezone
 from .case_numbers import ANAND, TF, normalize_case_number, folder_words
 from .access import can_submit
 from .models import Patient, Visit, Photo, AuditEvent, Hospital, HospitalMembership, HospitalDriveConnection, HospitalEvent
-from .workspace_access import can_capture_visits, treating_doctors, uses_original_anand_capture
+from .workspace_access import can_capture_visits, hospital_clinical_enabled, treating_doctors, uses_original_anand_capture
 from .workspace_drive import HospitalDriveStorage, RevokedHospitalDriveGrant
 
 
@@ -45,11 +45,11 @@ def photo_thumbnail(photo):
 
 def open_photo(photo):
     hospital_id = photo.visit.patient.hospital_id
-    if hospital_id is None and photo.drive_connection_id is None:
-        return photo.image.open('rb')
-    if hospital_id is None or photo.drive_connection_id is None or photo.drive_connection.hospital_id != hospital_id:
-        raise OSError('Invalid private photo storage reference.')
     try:
+        if hospital_id is None and photo.drive_connection_id is None:
+            return photo.image.open('rb')
+        if hospital_id is None or photo.drive_connection_id is None or photo.drive_connection.hospital_id != hospital_id:
+            raise OSError('Invalid private photo storage reference.')
         return HospitalDriveStorage(photo.drive_connection).open(photo.image.name, 'rb')
     except RevokedHospitalDriveGrant as error:
         error.mark_reconnect_required()
@@ -122,7 +122,7 @@ def save_submission(user, details, photos, *, membership=None):
                 if original_clinician:
                     if not (membership.can_treat and uses_original_anand_capture(membership.hospital)):
                         raise ValidationError('Your original Anand capture access is unavailable.')
-                elif not settings.HOSPITAL_WORKSPACES_ENABLED:
+                elif not hospital_clinical_enabled(membership.hospital):
                     raise ValidationError('Workspace capture is unavailable.')
                 doctor_hospital = membership.hospital
                 if membership.can_treat:
@@ -199,7 +199,7 @@ def save_submission(user, details, photos, *, membership=None):
                 patient_folder = f'{patient.patient_id}_{folder_words(first_details.get("name_of_patient", ""))}_{folder_words(first_details.get("diagnosis", ""))}'
             if hospital:
                 drive = HospitalDriveConnection.objects.filter(hospital=hospital,
-                    state=HospitalDriveConnection.State.CONNECTED).first()
+                    kind=HospitalDriveConnection.Kind.WORKSPACE, state=HospitalDriveConnection.State.CONNECTED).first()
                 if drive is None:
                     raise ValidationError('Photo storage is unavailable. Ask your hospital administrator to connect Google Drive.')
                 storage = HospitalDriveStorage(drive)
