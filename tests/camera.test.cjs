@@ -24,7 +24,7 @@ function browser(uploadsEnabled = true) {
   const ids = Object.fromEntries(['patient-form', 'camera-preview', 'start-camera', 'capture-photo', 'stop-camera',
     'camera-status', 'submit-status', 'submit-button', 'photo-previews', 'id_consent_confirmed', 'camera-dialog',
     'camera-stage', 'camera-frame', 'camera-dialog-status', 'camera-session-count', 'camera-staged', 'confirm-photos',
-    'camera-torch', 'camera-zoom-out', 'camera-zoom-in', 'camera-zoom-value'].map(id => [id, new Element()]));
+    'camera-torch', 'camera-zoom-out', 'camera-zoom-in', 'camera-zoom-value', 'camera-switch-rear'].map(id => [id, new Element()]));
   ids['patient-form'].action = 'https://clinic.example.test/submit-patient-details/';
   ids['patient-form'].dataset = {uploadsEnabled: String(uploadsEnabled)};
   ids['patient-form'].reportValidity = () => true;
@@ -57,7 +57,8 @@ function browser(uploadsEnabled = true) {
     getSettings: () => state.settings, getConstraints: () => ({}),
     applyConstraints: async constraints => {
       state.controls.push(constraints);
-      for (const setting of constraints.advanced) Object.assign(state.settings, setting);
+      for (const setting of constraints.advanced || []) Object.assign(state.settings, setting);
+      if (constraints.torch !== undefined) state.settings.torch = typeof constraints.torch === 'object' ? constraints.torch.exact : constraints.torch;
     }};
   const stream = {getTracks: () => [track], getVideoTracks: () => [track]};
   const navigator = {mediaDevices: {getSupportedConstraints: () => state.supportedConstraints, getUserMedia: async request => {
@@ -83,6 +84,36 @@ async function captureAndConfirm(b, count = 1) {
   await b.ids['start-camera'].emit('click');
   for (let index = 0; index < count; index++) await b.ids['capture-photo'].emit('click');
   b.ids['confirm-photos'].emit('click');
+}
+
+async function waitFor(predicate, timeout = 3000) {
+  const deadline = Date.now() + timeout;
+  while (!predicate()) {
+    assert.ok(Date.now() < deadline, 'Timed out waiting for camera controls');
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
+
+function testCamera(b, id, capabilities, facing = 'environment') {
+  const settings = {deviceId:id, facingMode:facing, zoom:1, torch:false, width:2048, height:1536};
+  const track = {
+    label: facing === 'environment' ? 'Back camera' : 'Front camera',
+    stopped:false,
+    stop() { this.stopped = true; b.state.stops++; },
+    getCapabilities: () => capabilities,
+    getSettings: () => settings,
+    getConstraints: () => ({}),
+    applyConstraints: async constraints => {
+      b.state.controls.push(constraints);
+      for (const value of constraints.advanced || []) Object.assign(settings, value);
+      if (constraints.torch !== undefined) settings.torch = constraints.torch?.exact ?? constraints.torch;
+    },
+  };
+  return {track, settings, stream:{getTracks:() => [track], getVideoTracks:() => [track]}};
+}
+
+function rearDevice(id, capabilities) {
+  return {kind:'videoinput', deviceId:id, label:'Back camera', getCapabilities:() => ({facingMode:['environment'], ...capabilities})};
 }
 
 test('workspace capture accepts confirmation only under the same workspace', async () => {
@@ -207,7 +238,7 @@ test('pinch zoom uses a matching digital crop when hardware zoom is unavailable'
   assert.equal(b.ids['camera-preview'].style.transform, 'scale(1)');
 });
 
-test('camera zoom and flashlight use supported hardware constraints together', async () => {
+test('camera zoom and flashlight use separate hardware constraints with verified state', async () => {
   const b = browser();
   b.state.supportedConstraints = {zoom:true};
   b.state.capabilities = {zoom:{min:1,max:4,step:0.1}, torch:true};
@@ -217,20 +248,286 @@ test('camera zoom and flashlight use supported hardware constraints together', a
   pinchToDouble(b);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(b.state.settings.zoom, 2);
-  b.ids['camera-torch'].emit('click');
-  await new Promise(resolve => setImmediate(resolve));
+  const turningOn = b.ids['camera-torch'].emit('click');
+  assert.equal(b.ids['camera-torch'].attributes['aria-pressed'], 'false');
+  assert.match(b.ids['camera-torch'].textContent, /Turning on/);
+  await turningOn;
   assert.equal(b.state.settings.torch, true);
   assert.equal(b.state.settings.zoom, 2);
   assert.equal(b.ids['camera-torch'].attributes['aria-pressed'], 'true');
   await b.ids['capture-photo'].emit('click');
   assert.deepEqual(b.state.frames[0].drawArgs, [0,0,4096,3072,0,0,2048,1536]);
-  b.ids['camera-torch'].emit('click');
-  await new Promise(resolve => setImmediate(resolve));
+  await b.ids['camera-torch'].emit('click');
   assert.equal(b.state.settings.torch, false);
   assert.equal(b.ids['camera-torch'].attributes['aria-pressed'], 'false');
+  assert.equal(b.state.controls.some(constraints => constraints.advanced?.some(setting => 'zoom' in setting) &&
+    constraints.advanced.some(setting => 'torch' in setting)), false);
   b.ids['confirm-photos'].emit('click');
   assert.equal(b.state.stops, 1);
   assert.equal(b.ids['camera-torch'].attributes['aria-pressed'], 'false');
+});
+
+test('flashlight capability is checked again after the video starts streaming', async () => {
+  const b = browser();
+  b.state.supportedConstraints = {torch:true};
+  b.state.settings.facingMode = 'environment';
+  let reads = 0;
+  b.stream.getVideoTracks()[0].getCapabilities = () => ++reads < 3 ? {} : {torch:true};
+  await b.ids['start-camera'].emit('click');
+  assert.ok(reads >= 3);
+  assert.equal(b.state.cameraCalls, 1);
+  assert.equal(b.ids['camera-torch'].disabled, false);
+  assert.equal(b.ids['camera-torch'].textContent, 'Flashlight off');
+});
+
+test('a torch-capable rear lens is preferred over another rear lens without torch', async () => {
+  const b = browser();
+  b.state.supportedConstraints = {zoom:true,torch:true};
+  const primary = testCamera(b, 'rear-zoom', {torch:false,zoom:{min:1,max:4,step:0.1}});
+  const wide = testCamera(b, 'rear-wide', {torch:true});
+  b.navigator.mediaDevices.enumerateDevices = async () => [
+    {kind:'videoinput',deviceId:'front',label:'Front camera'},
+    rearDevice('rear-zoom',{torch:false}),
+    rearDevice('rear-wide',{torch:true}),
+  ];
+  b.navigator.mediaDevices.getUserMedia = async request => {
+    b.state.requests.push(request);
+    b.state.cameraCalls++;
+    return request.video.deviceId?.exact === 'rear-wide' ? wide.stream : primary.stream;
+  };
+  await b.ids['start-camera'].emit('click');
+  assert.equal(b.state.cameraCalls, 2);
+  assert.equal(primary.track.stopped, true);
+  assert.equal(wide.track.stopped, false);
+  assert.equal(b.state.requests[1].video.deviceId.exact, 'rear-wide');
+  assert.equal(b.state.requests[1].video.zoom, undefined);
+  assert.equal(b.ids['camera-torch'].textContent, 'Flashlight off');
+  await b.ids['camera-torch'].emit('click');
+  assert.equal(wide.settings.torch, true);
+  await b.ids['capture-photo'].emit('click');
+  b.ids['confirm-photos'].emit('click');
+  assert.equal(wide.track.stopped, true);
+  assert.equal(b.ids['photo-previews'].children.length, 1);
+});
+
+test('a standard rear-camera request can find torch when the zoom-preferred camera cannot', async () => {
+  const b = browser();
+  b.state.supportedConstraints = {zoom:true,torch:true};
+  const zoomCamera = testCamera(b,'rear-zoom',{torch:false});
+  const wide = testCamera(b,'rear-wide',{torch:[true,false]});
+  b.navigator.mediaDevices.getUserMedia = async request => {
+    b.state.requests.push(request);
+    b.state.cameraCalls++;
+    return request.video.zoom ? zoomCamera.stream : wide.stream;
+  };
+  await b.ids['start-camera'].emit('click');
+  assert.equal(b.state.cameraCalls, 2);
+  assert.equal(b.state.requests[1].video.facingMode.exact, 'environment');
+  assert.equal(zoomCamera.track.stopped, true);
+  assert.equal(b.ids['camera-torch'].disabled, false);
+  await b.ids['camera-torch'].emit('click');
+  assert.equal(wide.settings.torch, true);
+});
+
+test('rear camera with missing torch metadata can attempt and verify the light', async () => {
+  const b = browser();
+  b.state.settings.facingMode = 'environment';
+  b.state.capabilities = {};
+  await b.ids['start-camera'].emit('click');
+  assert.equal(b.ids['camera-torch'].textContent, 'Try flashlight');
+  assert.equal(b.ids['camera-torch'].disabled, false);
+  await b.ids['camera-torch'].emit('click');
+  assert.equal(b.ids['camera-torch'].textContent, 'Flashlight on');
+  assert.equal(b.state.settings.torch, true);
+});
+
+test('ignored advanced torch request retries a required torch constraint', async () => {
+  const b = browser();
+  b.state.capabilities = {torch:true};
+  b.stream.getVideoTracks()[0].applyConstraints = async constraints => {
+    b.state.controls.push(constraints);
+    // This browser silently accepts advanced constraints but only changes the light for the required form.
+    if (constraints.torch?.exact !== undefined) b.state.settings.torch = constraints.torch.exact;
+  };
+  await b.ids['start-camera'].emit('click');
+  await b.ids['camera-torch'].emit('click');
+  assert.deepEqual(JSON.parse(JSON.stringify(b.state.controls[0])), {advanced:[{torch:true}]});
+  assert.equal(b.state.controls[1].torch.exact, true);
+  assert.equal(b.state.settings.torch, true);
+  assert.equal(b.ids['camera-torch'].textContent, 'Flashlight on');
+});
+
+test('a torch-only command that reduces the camera resolution retries with capture constraints', async () => {
+  const b = browser();
+  b.state.capabilities = {torch:true};
+  b.state.settings.width = 2048;
+  b.state.settings.height = 1536;
+  b.stream.getVideoTracks()[0].applyConstraints = async constraints => {
+    b.state.controls.push(constraints);
+    if (constraints.torch?.exact === true) {
+      b.state.settings.width = constraints.width.ideal;
+      b.state.settings.height = constraints.height.ideal;
+      b.state.settings.torch = true;
+    } else {
+      b.state.settings.width = 640;
+      b.state.settings.height = 480;
+      b.state.settings.torch = true;
+    }
+  };
+  await b.ids['start-camera'].emit('click');
+  await b.ids['camera-torch'].emit('click');
+  assert.equal(b.state.controls.length, 2);
+  assert.equal(b.state.controls[1].torch.exact, true);
+  assert.equal(b.state.settings.width, 2048);
+  assert.equal(b.ids['camera-torch'].attributes['aria-pressed'], 'true');
+});
+
+test('a resolved torch promise cannot falsely show the flashlight on', async () => {
+  const b = browser();
+  b.state.capabilities = {torch:true};
+  b.stream.getVideoTracks()[0].applyConstraints = async constraints => {b.state.controls.push(constraints);};
+  await b.ids['start-camera'].emit('click');
+  await b.ids['camera-torch'].emit('click');
+  assert.equal(b.state.settings.torch, false);
+  assert.equal(b.ids['camera-torch'].textContent, 'Flashlight unverified');
+  assert.equal(b.ids['camera-torch'].attributes['aria-pressed'], 'mixed');
+  assert.match(b.ids['camera-dialog-status'].textContent, /did not confirm/);
+  await b.ids['camera-torch'].emit('click');
+  assert.equal(b.ids['camera-torch'].textContent, 'Flashlight off');
+  assert.equal(b.ids['camera-torch'].attributes['aria-pressed'], 'false');
+});
+
+test('hardware zoom extinguishing the torch restores light and switches to digital crop', async () => {
+  const b = browser();
+  b.state.capabilities = {zoom:{min:1,max:4,step:0.1},torch:true};
+  b.stream.getVideoTracks()[0].applyConstraints = async constraints => {
+    b.state.controls.push(constraints);
+    for (const setting of constraints.advanced || []) {
+      if ('zoom' in setting) b.state.settings.torch = false;
+      Object.assign(b.state.settings, setting);
+    }
+  };
+  await b.ids['start-camera'].emit('click');
+  await b.ids['camera-torch'].emit('click');
+  assert.equal(b.state.settings.torch, true);
+  pinchToDouble(b);
+  await waitFor(() => !b.ids['capture-photo'].disabled);
+  assert.equal(b.state.settings.torch, true);
+  assert.equal(b.state.settings.zoom, 1);
+  assert.match(b.ids['camera-zoom-value'].textContent, /2.*digital/);
+  await b.ids['capture-photo'].emit('click');
+  assert.deepEqual(b.state.frames[0].drawArgs, [1024,768,2048,1536,0,0,2048,1536]);
+});
+
+test('a failed torch command on a zoom-authorized camera retries the same rear lens without hardware zoom', async () => {
+  const b = browser();
+  b.state.supportedConstraints = {zoom:true,torch:true};
+  const zoomCamera = testCamera(b,'rear-1',{zoom:{min:1,max:4,step:0.1},torch:true});
+  const standardCamera = testCamera(b,'rear-1',{torch:true});
+  zoomCamera.track.applyConstraints = async () => {}; // Browser accepts commands but ignores the torch.
+  b.navigator.mediaDevices.getUserMedia = async request => {
+    b.state.requests.push(request);
+    return request.video.zoom ? zoomCamera.stream : standardCamera.stream;
+  };
+  await b.ids['start-camera'].emit('click');
+  await b.ids['capture-photo'].emit('click');
+  await b.ids['camera-torch'].emit('click');
+  assert.equal(b.state.requests.length, 2);
+  assert.equal(b.state.requests[1].video.zoom, undefined);
+  assert.equal(b.state.requests[1].video.deviceId.exact, 'rear-1');
+  assert.equal(zoomCamera.track.stopped, true);
+  assert.equal(standardCamera.settings.torch, true);
+  assert.equal(b.ids['camera-torch'].textContent, 'Flashlight on');
+  assert.match(b.ids['camera-zoom-value'].textContent, /digital/);
+  assert.equal(b.ids['camera-staged'].children.length, 1);
+  b.ids['confirm-photos'].emit('click');
+  assert.equal(b.ids['photo-previews'].children.length, 1);
+  assert.equal(standardCamera.track.stopped, true);
+});
+
+test('switching rear cameras releases the old track and preserves staged photos', async () => {
+  const b = browser();
+  const primary = testCamera(b,'rear-1',{torch:true});
+  const alternate = testCamera(b,'rear-2',{torch:true});
+  b.navigator.mediaDevices.enumerateDevices = async () => [rearDevice('rear-1',{torch:true}),rearDevice('rear-2',{torch:true})];
+  b.navigator.mediaDevices.getUserMedia = async request => request.video.deviceId?.exact === 'rear-2' ? alternate.stream : primary.stream;
+  await b.ids['start-camera'].emit('click');
+  await b.ids['camera-torch'].emit('click');
+  await b.ids['capture-photo'].emit('click');
+  assert.equal(b.ids['camera-switch-rear'].hidden, false);
+  assert.equal(b.ids['camera-staged'].children.length, 1);
+  await b.ids['camera-switch-rear'].emit('click');
+  assert.equal(primary.track.stopped, true);
+  assert.equal(alternate.track.stopped, false);
+  assert.equal(b.ids['camera-staged'].children.length, 1);
+  assert.deepEqual(b.state.revoked, []);
+  await b.ids['camera-torch'].emit('click');
+  assert.equal(alternate.settings.torch, true);
+  await b.ids['capture-photo'].emit('click');
+  b.ids['confirm-photos'].emit('click');
+  assert.equal(alternate.track.stopped, true);
+  assert.equal(b.ids['photo-previews'].children.length, 2);
+});
+
+test('canceling during rear-camera selection releases a late permission result', async () => {
+  const b = browser();
+  const primary = testCamera(b,'rear-1',{torch:false});
+  const alternate = testCamera(b,'rear-2',{torch:true});
+  let finishAlternate;
+  b.navigator.mediaDevices.enumerateDevices = async () => [rearDevice('rear-1',{torch:false}),rearDevice('rear-2',{torch:true})];
+  b.navigator.mediaDevices.getUserMedia = async request => {
+    if (request.video.deviceId?.exact === 'rear-2') return new Promise(resolve => {finishAlternate = resolve;});
+    return primary.stream;
+  };
+  const opening = b.ids['start-camera'].emit('click');
+  await waitFor(() => !!finishAlternate);
+  assert.equal(primary.track.stopped, true);
+  b.ids['stop-camera'].emit('click');
+  finishAlternate(alternate.stream);
+  await opening;
+  assert.equal(alternate.track.stopped, true);
+  assert.equal(b.ids['camera-preview'].srcObject, null);
+  assert.equal(b.ids['camera-dialog'].open, false);
+  assert.equal(b.state.urls.length, 0);
+});
+
+test('failed camera switching keeps staged photographs available for confirmation', async () => {
+  const b = browser();
+  const primary = testCamera(b,'rear-1',{torch:true});
+  b.navigator.mediaDevices.enumerateDevices = async () => [rearDevice('rear-1',{torch:true}),rearDevice('rear-2',{torch:true})];
+  let requests = 0;
+  b.navigator.mediaDevices.getUserMedia = async () => {
+    if (++requests === 1) return primary.stream;
+    throw Error('Camera unavailable');
+  };
+  await b.ids['start-camera'].emit('click');
+  await b.ids['capture-photo'].emit('click');
+  await b.ids['camera-switch-rear'].emit('click');
+  assert.equal(primary.track.stopped, true);
+  assert.equal(b.ids['camera-preview'].srcObject, null);
+  assert.equal(b.ids['capture-photo'].disabled, true);
+  assert.equal(b.ids['confirm-photos'].disabled, false);
+  assert.equal(b.ids['camera-staged'].children.length, 1);
+  b.ids['confirm-photos'].emit('click');
+  assert.equal(b.ids['photo-previews'].children.length, 1);
+});
+
+test('canceling a pending torch request prevents any further hardware attempts', async () => {
+  const b = browser();
+  b.state.capabilities = {torch:true};
+  let finish;
+  b.stream.getVideoTracks()[0].applyConstraints = constraints => {
+    b.state.controls.push(constraints);
+    return new Promise(resolve => {finish = resolve;});
+  };
+  await b.ids['start-camera'].emit('click');
+  const turningOn = b.ids['camera-torch'].emit('click');
+  b.ids['stop-camera'].emit('click');
+  finish();
+  await turningOn;
+  assert.equal(b.state.controls.length, 1);
+  assert.equal(b.state.stops, 1);
+  assert.equal(b.ids['camera-torch'].disabled, true);
 });
 
 test('denied camera zoom permission can fall back to an already authorized camera', async () => {

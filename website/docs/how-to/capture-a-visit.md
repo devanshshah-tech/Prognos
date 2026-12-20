@@ -2,7 +2,7 @@
 
 1. Open **New patient visit** in the correct hospital. Choose **Treating doctor** from the dropdown and select **Treatment site** using the radio buttons. Hospital (Central OPD) is selected by default. Change the doctor or site as needed.
 2. Enter the clinic-issued **UHID / Case No.** and complete the required fields. Confirm that you have the patient's consent before ticking the consent checkbox.
-3. Select **Open camera** and allow camera access in your browser. Use the flashlight when supported by the device, and pinch the live camera view or use the zoom buttons to frame the area. Digital zoom crops the image when camera zoom is unavailable.
+3. Select **Open camera** and allow camera access in your browser. Tap **Flashlight** when available. The button reflects the state reported by the camera; if the light cannot be confirmed, retry or use **Switch rear camera** when offered. Pinch the live view or use the zoom buttons to frame the area. Digital zoom crops the image when camera zoom is unavailable or interferes with the flashlight.
 4. Tap the shutter for each photograph. Remove any unwanted shots from the temporary previews, then tap the tick to add the photographs to the upload queue and return to the visit form. Canceling the camera discards unconfirmed shots.
 5. Select **Save patient visit** and wait for confirmation before leaving the page. If saving fails, follow the retry guidance on the form. PROGNOS keeps captures in memory while the visit page is open and clears them after a confirmed save or when leaving the page.
 
