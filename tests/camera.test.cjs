@@ -577,12 +577,89 @@ test('opening avoids unnecessary camera zoom permission', async () => {
 
 test('failed hardware zoom falls back to digital zoom and allows a capture', async () => {
   const b = browser();
-  b.state.capabilities = {zoom:{min:1,max:4,step:0.1}};
+  b.state.capabilities = {zoom:{min:1,max:4,step:0.1},torch:true};
   b.stream.getVideoTracks()[0].applyConstraints = async () => {throw new Error('unsupported');};
   await b.ids['start-camera'].emit('click');
   pinchToDouble(b);
   await new Promise(resolve => setImmediate(resolve));
   assert.match(b.ids['camera-zoom-value'].textContent, /2.*digital/);
+  assert.equal(b.ids['capture-photo'].disabled, false);
+  await b.ids['capture-photo'].emit('click');
+  assert.deepEqual(b.state.frames[0].drawArgs, [1024,768,2048,1536,0,0,2048,1536]);
+});
+
+test('rear camera with unknown flashlight support can capture after pinch without trying the light', async () => {
+  const b = browser();
+  b.state.settings.facingMode = 'environment';
+  b.state.capabilities = {zoom:{min:1,max:4,step:0.1}};
+  b.stream.getVideoTracks()[0].applyConstraints = async constraints => {
+    b.state.controls.push(constraints);
+    // This stream never confirms a flashlight or hardware zoom request.
+  };
+  await b.ids['start-camera'].emit('click');
+  assert.equal(b.ids['camera-torch'].textContent, 'Try flashlight');
+  pinchToDouble(b);
+  assert.equal(b.state.controls.length, 0);
+  assert.equal(b.ids['capture-photo'].disabled, false);
+  await b.ids['capture-photo'].emit('click');
+  assert.deepEqual(b.state.frames[0].drawArgs, [1024,768,2048,1536,0,0,2048,1536]);
+  await b.ids['camera-torch'].emit('click');
+  assert.equal(b.ids['camera-torch'].textContent, 'Flashlight unverified');
+  assert.equal(b.ids['capture-photo'].disabled, false);
+  await b.ids['capture-photo'].emit('click');
+  assert.equal(b.ids['camera-staged'].children.length, 2);
+  assert.equal(b.state.controls.some(request => request.advanced?.some(setting => 'zoom' in setting)), false);
+});
+
+test('rounded hardware zoom settles and enables the shutter without repeated requests', async () => {
+  const b = browser();
+  b.state.capabilities = {zoom:{min:1,max:4,step:0.1},torch:true};
+  b.stream.getVideoTracks()[0].applyConstraints = async constraints => {
+    b.state.controls.push(constraints);
+    assert.ok(b.state.controls.length <= 2, 'Repeated requests after camera rounded zoom');
+    b.state.settings.zoom = constraints.advanced[0].zoom - 0.001;
+  };
+  await b.ids['start-camera'].emit('click');
+  pinchToDouble(b);
+  await waitFor(() => !b.ids['capture-photo'].disabled);
+  assert.equal(b.state.controls.length, 1);
+  assert.equal(b.state.settings.zoom, 1.999);
+  await b.ids['capture-photo'].emit('click');
+  assert.equal(b.state.frames.length, 1);
+});
+
+test('a stalled hardware zoom releases the shutter and uses digital crop', async () => {
+  const b = browser();
+  b.state.capabilities = {zoom:{min:1,max:4,step:0.1},torch:true};
+  b.stream.getVideoTracks()[0].applyConstraints = constraints => {
+    b.state.controls.push(constraints);
+    return new Promise(() => {});
+  };
+  await b.ids['start-camera'].emit('click');
+  pinchToDouble(b);
+  assert.equal(b.ids['capture-photo'].disabled, true);
+  await waitFor(() => !b.ids['capture-photo'].disabled);
+  assert.equal(b.state.controls.length, 1);
+  assert.match(b.ids['camera-zoom-value'].textContent, /2.*digital/);
+  assert.equal(b.ids['camera-torch'].disabled, true);
+  await b.ids['capture-photo'].emit('click');
+  assert.deepEqual(b.state.frames[0].drawArgs, [1024,768,2048,1536,0,0,2048,1536]);
+  b.ids['confirm-photos'].emit('click');
+  assert.equal(b.state.stops, 1);
+});
+
+test('a stalled flashlight attempt does not prevent capture or digital zoom', async () => {
+  const b = browser();
+  b.state.capabilities = {torch:true};
+  b.stream.getVideoTracks()[0].applyConstraints = constraints => {
+    b.state.controls.push(constraints);
+    return new Promise(() => {});
+  };
+  await b.ids['start-camera'].emit('click');
+  await b.ids['camera-torch'].emit('click');
+  assert.equal(b.ids['camera-torch'].textContent, 'Flashlight unverified');
+  assert.equal(b.state.controls.length, 1);
+  pinchToDouble(b);
   assert.equal(b.ids['capture-photo'].disabled, false);
   await b.ids['capture-photo'].emit('click');
   assert.deepEqual(b.state.frames[0].drawArgs, [1024,768,2048,1536,0,0,2048,1536]);

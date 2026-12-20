@@ -40,6 +40,7 @@
   }
   const maxPhotos = 10;
   const digitalRange = {min:1, max:3, step:0.1};
+  const constraintTimeout = 1500;
   let camera = null;
   const photos = [];
   let saving = false;
@@ -148,9 +149,9 @@
     submit.disabled = saving || !!camera || !uploadsEnabled;
     capture.disabled = !ready || camera.capturing || camera.controlPending;
     confirm.disabled = !camera || !taken || camera.capturing || camera.switching;
-    torch.disabled = !ready || !camera.torchCanTry || camera.controlPending || camera.capturing;
+    torch.disabled = !ready || !camera.torchCanTry || camera.controlPending || camera.capturing || camera.controlStalled;
     if (!ready) torch.textContent = 'Flashlight';
-    else if (!camera.torchCanTry) torch.textContent = 'Flashlight unavailable';
+    else if (!camera.torchCanTry || (camera.controlStalled && !camera.torchAttempted)) torch.textContent = 'Flashlight unavailable';
     else if (camera.torchChanging) torch.textContent = camera.torchOn ? 'Turning on...' : 'Turning off...';
     else if (camera.appliedTorch === true) torch.textContent = 'Flashlight on';
     else if (camera.torchAttempted && camera.appliedTorch === null) torch.textContent = 'Flashlight unverified';
@@ -289,13 +290,16 @@
     const settings = trackSettings(track);
     const range = capabilities.zoom;
     current.hardwareZoom = null;
+    current.controlStalled = false;
     current.zoom = current.digitalZoom = current.appliedZoom = 1;
-    if (track.applyConstraints && Number.isFinite(range?.min) && range.min > 0 && Number.isFinite(range?.max) && range.max > range.min) {
-      current.hardwareZoom = {min:range.min, max:range.max, step:Number.isFinite(range.step) && range.step > 0 ? range.step : 0.1};
-      current.zoom = current.appliedZoom = Number.isFinite(settings.zoom) && settings.zoom > 0
-        ? settings.zoom : clampZoom(1, current.hardwareZoom);
-    }
     current.torchAvailable = !!track.applyConstraints && supportsTorch(capabilities);
+    // A rear stream without a reported toggleable torch can still support pinch
+    // through the preview crop, without issuing camera-control commands.
+    if (track.applyConstraints && (current.facing !== 'environment' || current.torchAvailable) &&
+        Number.isFinite(settings.zoom) && settings.zoom > 0 && Number.isFinite(range?.min) && range.min > 0 && Number.isFinite(range?.max) && range.max > range.min) {
+      current.hardwareZoom = {min:range.min, max:range.max, step:Number.isFinite(range.step) && range.step > 0 ? range.step : 0.1};
+      current.zoom = current.appliedZoom = settings.zoom;
+    }
     current.torchCanTry = !!track.applyConstraints && (current.torchAvailable || (currentDirection(current) !== 'front' &&
       (currentDirection(current) === 'rear' || settings.torch === true || navigator.mediaDevices.getSupportedConstraints?.().torch === true)));
     current.appliedTorch = current.torchCanTry && typeof settings.torch === 'boolean' ? settings.torch : null;
@@ -314,7 +318,9 @@
       if (camera === current && current.track === track) closeCamera('Camera disconnected. Unconfirmed photographs were discarded.');
     });
     current.ready = true;
-    dialogStatus.textContent = 'Pinch to zoom. Tap the shutter to take a photograph.';
+    dialogStatus.textContent = current.torchCanTry && !current.torchAvailable
+      ? 'Pinch to zoom. Flashlight support is unconfirmed on this camera.'
+      : 'Pinch to zoom. Tap the shutter to take a photograph.';
     updateCameraControls();
     resizeFrame();
   }
@@ -340,6 +346,26 @@
     current.hardwareZoom = null;
     current.zoom = current.digitalZoom = clampZoom(requested / (actual || 1), digitalRange);
     dialogStatus.textContent = 'Camera zoom is limited. Digital zoom is available.';
+  }
+
+  async function applyTrackConstraints(current, constraints) {
+    if (current.controlStalled) return false;
+    let timer;
+    try {
+      return await Promise.race([
+        current.track.applyConstraints(constraints).then(() => true, () => false),
+        new Promise(resolve => {
+          timer = setTimeout(() => {
+            current.controlStalled = true;
+            resolve(false);
+          }, constraintTimeout);
+        }),
+      ]);
+    } catch (error) {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async function verifyTorch(current, target) {
@@ -373,9 +399,10 @@
     current.torchResolutionReduced = false;
     for (let i = 0; i < attempts.length; i++) {
       if (!cameraIsCurrent(current) || current.track !== track) return false;
-      try {
-        await track.applyConstraints(attempts[i]);
-      } catch (error) { continue; }
+      if (!await applyTrackConstraints(current, attempts[i])) {
+        if (current.controlStalled) return false;
+        continue;
+      }
       if (!cameraIsCurrent(current) || current.track !== track) return false;
       if (await verifyTorch(current, target)) {
         current.torchResolutionReduced = resolutionReduced(before, trackSettings(track));
@@ -385,8 +412,7 @@
     }
     if (!workingReducedResolution || !cameraIsCurrent(current) || current.track !== track) return false;
     // If maintaining the original resolution failed, restore the command that had actually enabled the light.
-    try { await track.applyConstraints(workingReducedResolution); }
-    catch (error) { return false; }
+    if (!await applyTrackConstraints(current, workingReducedResolution)) return false;
     if (!cameraIsCurrent(current) || current.track !== track) return false;
     const verified = await verifyTorch(current, target);
     current.torchResolutionReduced = resolutionReduced(before, trackSettings(track));
@@ -394,11 +420,9 @@
   }
 
   async function applyHardwareZoom(current, zoom) {
-    try {
-      await current.track.applyConstraints({...current.baseConstraints, advanced:[{zoom}]});
-    } catch (error) { return null; }
+    if (!await applyTrackConstraints(current, {...current.baseConstraints, advanced:[{zoom}]})) return null;
     const actual = trackSettings(current.track).zoom;
-    return Number.isFinite(actual) && actual > 0 ? actual : zoom;
+    return Number.isFinite(actual) && actual > 0 ? actual : null;
   }
 
   async function resetZoomForTorch(current) {
@@ -417,16 +441,21 @@
       while (cameraIsCurrent(current) && current.ready && current.track) {
         const zoom = current.zoom;
         const torchOn = current.torchOn;
-        const zoomChanged = current.hardwareZoom && zoom !== current.appliedZoom;
+        const zoomTolerance = (current.hardwareZoom?.step || 0) / 2 + 0.000001;
+        const zoomChanged = current.hardwareZoom && Math.abs(zoom - current.appliedZoom) > zoomTolerance;
         const torchChanged = current.torchCanTry && current.torchPending;
         const restoreTorch = zoomChanged && current.torchCanTry && torchOn && current.appliedTorch === true;
         if (!zoomChanged && !torchChanged) break;
         if (zoomChanged) {
           const actual = await applyHardwareZoom(current, zoom);
           if (!cameraIsCurrent(current)) return;
-          if (actual !== null) current.appliedZoom = actual;
-          if (actual === null || (Math.abs(actual - zoom) > current.hardwareZoom.step / 2 && current.zoom === zoom)) {
+          if (actual !== null) {
+            current.appliedZoom = actual;
+            if (current.zoom === zoom && Math.abs(actual - zoom) <= zoomTolerance) current.zoom = actual;
+          }
+          if (actual === null || Math.abs(actual - zoom) > zoomTolerance) {
             useDigitalZoom(current, current.zoom, current.appliedZoom);
+            if (current.controlStalled) dialogStatus.textContent = 'Camera control timed out. Digital zoom is available. Reopen the camera to retry hardware controls.';
           } else if (torchOn && current.appliedTorch === true && trackSettings(current.track).torch === false) {
             // Hardware zoom disabled a confirmed torch; keep subsequent pinch zoom in the preview/crop.
             await resetZoomForTorch(current);
@@ -439,7 +468,7 @@
           updateCameraControls();
           let verified = await requestTorch(current, torchOn);
           if (!cameraIsCurrent(current)) return;
-          if (!verified && torchOn && current.hardwareZoom && Math.abs(current.appliedZoom - clampZoom(current.initialZoom, current.hardwareZoom)) > current.hardwareZoom.step / 2) {
+          if (!verified && !current.controlStalled && torchOn && current.hardwareZoom && Math.abs(current.appliedZoom - clampZoom(current.initialZoom, current.hardwareZoom)) > current.hardwareZoom.step / 2) {
             await resetZoomForTorch(current);
             if (!cameraIsCurrent(current)) return;
             verified = await requestTorch(current, torchOn);
@@ -455,7 +484,10 @@
             current.appliedZoom = reportedZoom;
             useDigitalZoom(current, current.zoom, reportedZoom);
           }
-          if (!verified) dialogStatus.textContent = torchOn
+          if (current.controlStalled) {
+            if (current.hardwareZoom) useDigitalZoom(current, current.zoom, current.appliedZoom);
+            dialogStatus.textContent = 'Camera control timed out. Close the camera to release the flashlight, or take photos with digital zoom.';
+          } else if (!verified) dialogStatus.textContent = torchOn
             ? 'Camera did not confirm the flashlight. Tap again to switch it off, then retry.'
             : 'Camera did not confirm the flashlight is off. Retry or close the camera to release it.';
           else if (current.torchResolutionReduced) dialogStatus.textContent = 'Camera resolution changed. Check photograph detail before adding it.';
@@ -489,7 +521,7 @@
     if (camera) setZoom(Math.max(camera.zoom * 1.25, camera.zoom + zoomRange(camera).step));
   });
   torch.addEventListener('click', () => {
-    if (!camera?.ready || !camera.torchCanTry || camera.controlPending || camera.capturing) return;
+    if (!camera?.ready || !camera.torchCanTry || camera.controlPending || camera.capturing || camera.controlStalled) return;
     // If an off request was unconfirmed, keep trying to turn the light off.
     camera.torchOn = camera.torchAttempted && camera.appliedTorch === null && !camera.torchOn ? false : !camera.torchOn;
     camera.torchPending = true;
