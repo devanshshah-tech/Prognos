@@ -1,0 +1,71 @@
+---
+slug: /changelog
+sidebar_label: Changelog
+description: Released PROGNOS features and fixes, organized by version and deployment date.
+---
+
+# Changelog
+
+PROGNOS versions mark verified application deployments. Dates below are in India Standard Time (IST), and earlier entries have been numbered retrospectively using deployment history. The GitHub release links identify the application code for each version. Documentation-only changes may be published between application releases.
+
+## [v0.7.0](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.7.0) - 21 December 2026
+
+- Existing-record Google Drive storage can be reauthorized from Photo storage by its verified original owner. Existing folders and photo references are checked before a replacement connection is activated.
+- A new hospital workspace becomes clinically available after Drive verification and selection of an active default treating doctor.
+- A treating hospital administrator can select themselves as the default doctor. Redundant self-doctor invitations are prevented or safely cleared.
+- Hospital workspace management now supports member visibility, multiple administrators, invitation management and confirmed closure of suspended workspaces while preserving clinical history.
+
+## [v0.6.0](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.6.0) - 20 December 2026
+
+- Treatment sites are independently selectable from the treating doctor. Central OPD is the default, with additional peripheral OPDs and camp sites.
+- Hospital administrator clinical shortcuts and assistant access workflows were consolidated.
+- Full-screen camera capture includes pinch zoom, a shutter, temporary staged photos, and a tick to confirm photos into the visit queue.
+- Rear camera selection is consistent on repeated openings, with an explicit front/rear flip and native preview proportions.
+- Improved browser-reported flashlight handling, digital zoom fallback, optional flash on capture, and Android Quick Settings guidance. Physical illumination depends on device and browser support.
+- Photo storage displays connection-specific status and suitable connect or reconnect actions.
+
+## [v0.5.1](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.5.1) - 17 December 2026
+
+- Refined record search and photo comparison layouts.
+- Published the PROGNOS help center with clinical guides, role reference and workflow explanations.
+
+## [v0.5.0](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.5.0) - 16 December 2026
+
+- Grouped hospital-wide review by treating doctor.
+- Added sharing of selected visits or all current visits under the treating doctor's care.
+- Improved doctor invitation and assistant access separation, including assigned peripheral visits in personal review.
+- Displayed the signed-in role in the page header.
+
+## [v0.4.1](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.4.1) - 15 December 2026
+
+- Added previous and next photo controls to the private viewer.
+- Clarified Organization Records on the hospital administrator homepage.
+
+## [v0.4.0](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.4.0) - 11 December 2026
+
+- Introduced hospital-scoped workspaces, invitations, administrator onboarding, treating doctor selection and workspace Drive connection support during the 10-11 December rollout.
+- Separated hospital setup from clinical shortcuts and introduced PROGNOS branding.
+- Doctors can select the treating doctor during capture, sign out directly from their workspace, and use the photo viewer in personal review.
+
+## [v0.3.0](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.3.0) - 9 December 2026
+
+- Added privately delivered thumbnails to visit and comparison views.
+- Improved comparison photo selection and preserved original image access checks.
+
+## [v0.2.0](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.2.0) - 24 November 2026
+
+- Grouped matching same-day retakes in clinical review while preserving historical visit numbers and photo references.
+- Added comparison rotation and displayed the recorded submitting assistant in visit details.
+
+## [v0.1.1](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.1.1) - 28 October 2026
+
+- Added a public homepage and privacy policy.
+- Updated authentication and application dependencies with dependency consistency and security audit checks.
+
+## [v0.1.0](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.1.0) - 20 October 2026
+
+- Established the reviewed application baseline with Google sign-in, consented patient visits, validated private photographs and controlled storage access.
+- Added persistent save confirmation, upload feedback, and location-specific Drive storage.
+- Improved spreadsheet-based assistant access, batch management, private photo zoom and pan, and recent visit date filters.
+
+For day-to-day instructions, see [Get started](./index.md).

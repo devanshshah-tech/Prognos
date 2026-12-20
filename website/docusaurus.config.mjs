@@ -23,6 +23,7 @@ const config = {
     navbar: {
       title: 'PROGNOS Docs',
       items: [
+        { to: '/changelog/', label: 'Changelog', position: 'left' },
         { href: 'https://prognos.bulkhead.cc/', label: 'Open PROGNOS', position: 'right' },
         { href: 'https://github.com/devanshshah-tech/Prognos', label: 'GitHub', position: 'right' },
       ],

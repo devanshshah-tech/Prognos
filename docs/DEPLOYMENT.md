@@ -79,6 +79,17 @@ Google OAuth must use the exact production callback `https://YOUR-DOMAIN/account
 
 Deployment is manual until server identity and secure access are configured. Never attach a production self-hosted runner to untrusted pull-request jobs. For GitHub Free, use hosted CI with synthetic data and cancel superseded builds; confirm your account's included minutes rather than assuming unlimited private-repository execution.
 
+
+## Versioned releases and changelog
+
+Assign semantic versions to successful application deployments. Use a minor version for new workflows and a patch version for fixes or refinements in the current v0.x series. Historical release entries use the original verified deployment date in IST. Never move or reuse a published version tag.
+
+1. Confirm the exact application commit passed CI and the manual deployment is live.
+2. Add the public-facing summary and deployment date to [the Docusaurus changelog](../website/docs/changelog.md). Avoid account data, internal protected URLs, deployment credentials, or operational details in public notes.
+3. Create the GitHub release from the verified deployed commit, even if main has since advanced for documentation. Use the same version and summary in GitHub and the changelog.
+4. Publish the documentation through the Pages workflow. Documentation-only updates do not require a separate application release or Render deployment.
+
+
 ## Rollback
 
 Record deployed commit and dependency lock. Stop submissions before rollback; preserve database and media snapshots. Never blindly roll back schema migrations that contain clinical data. Restore into a separate location first, verify manifests and protected photo delivery, then switch the service. Keep retained newer submissions available for authorized reconciliation.

@@ -1,6 +1,7 @@
 export default {
   guide: [
     'index',
+    'changelog',
     {
       type: 'category',
       label: 'Explanation',
@@ -19,7 +20,7 @@ export default {
     {
       type: 'category',
       label: 'Tutorials',
-      items: ['tutorials/accept-an-invitation', 'tutorials/review-a-practice-case'],
+      items: ['tutorials/onboard-hospital-administrator', 'tutorials/doctor-and-assistant', 'tutorials/accept-an-invitation', 'tutorials/review-a-practice-case'],
     },
   ],
 };

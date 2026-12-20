@@ -5,7 +5,7 @@
 
 > **Clinical photography and follow-up records for hospitals.** Hospital teams document visits with patient consent, control who can review them, and compare photographs across follow-ups.
 
-**[Open PROGNOS](https://prognos.bulkhead.cc/)** · **[Read the help center](https://devanshshah-tech.github.io/Prognos/)**
+**[Open PROGNOS](https://prognos.bulkhead.cc/)** · **[Read the help center](https://devanshshah-tech.github.io/Prognos/)** | **[Changelog](https://devanshshah-tech.github.io/Prognos/changelog/)**
 
 ## Clinical workflow
 
