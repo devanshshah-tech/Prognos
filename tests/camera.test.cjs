@@ -293,18 +293,24 @@ test('each opening keeps the original rear camera without probing alternate lens
   assert.equal(b.state.requests[0].video.facingMode.ideal, 'environment');
   assert.equal(b.state.requests[1].video.deviceId.exact, 'rear-normal');
   assert.ok(b.state.requests.every(request => request.video.zoom === undefined));
+  assert.ok(b.state.requests.every(request => request.video.width === undefined &&
+    request.video.height === undefined && request.video.aspectRatio === undefined));
   assert.equal(b.ids['camera-zoom-value'].textContent, '1\u00d7 digital');
   assert.equal(b.ids['camera-flip'].attributes['aria-label'], 'Switch to front camera');
 });
 
-test('a camera retaining optical zoom is reset to normal magnification on opening', async () => {
+test('opening preserves the camera-selected optical zoom until user input', async () => {
   const b = browser();
   b.state.capabilities = {zoom:{min:0.5,max:4,step:0.1}, torch:true};
   b.state.settings.zoom = 0.5;
   await b.ids['start-camera'].emit('click');
-  assert.equal(b.state.settings.zoom, 1);
-  assert.equal(b.ids['camera-zoom-value'].textContent, '1\u00d7');
+  assert.equal(b.state.settings.zoom, 0.5);
+  assert.equal(b.ids['camera-zoom-value'].textContent, '0.5\u00d7');
+  assert.equal(b.state.controls.length, 0);
   assert.equal(b.state.cameraCalls, 1);
+  b.ids['camera-zoom-in'].emit('click');
+  await waitFor(() => !b.ids['capture-photo'].disabled);
+  assert.ok(b.state.settings.zoom > 0.5);
 });
 
 test('rear camera with missing torch metadata can attempt and verify the light', async () => {
@@ -435,6 +441,8 @@ test('flipping front and back preserves staged photos and returns to the origina
   assert.equal(front.track.stopped, true);
   assert.equal(b.state.requests[2].video.deviceId.exact, 'rear-1');
   assert.equal(b.state.requests[2].video.facingMode.exact, 'environment');
+  assert.ok(b.state.requests.every(request => request.video.width === undefined &&
+    request.video.height === undefined && request.video.aspectRatio === undefined && request.video.zoom === undefined));
   await b.ids['camera-flip'].emit('click');
   await b.ids['capture-photo'].emit('click');
   b.ids['confirm-photos'].emit('click');
@@ -442,6 +450,31 @@ test('flipping front and back preserves staged photos and returns to the origina
   await b.ids['start-camera'].emit('click');
   assert.equal(b.state.requests[4].video.facingMode.ideal, 'environment');
   assert.equal(b.state.requests[4].video.deviceId.exact, 'rear-1');
+});
+
+test('front preview and capture preserve the native camera proportions', async () => {
+  const b = browser();
+  const rear = testCamera(b,'rear-1',{torch:true});
+  const front = testCamera(b,'front-1',{zoom:{min:0.5,max:4,step:0.1}},'user');
+  front.settings.zoom = 0.8;
+  b.navigator.mediaDevices.getUserMedia = async request => {
+    if (request.video.facingMode.exact === 'user') {
+      b.ids['camera-preview'].videoWidth = 1080;
+      b.ids['camera-preview'].videoHeight = 1920;
+      return front.stream;
+    }
+    return rear.stream;
+  };
+  await b.ids['start-camera'].emit('click');
+  await b.ids['camera-flip'].emit('click');
+  assert.equal(front.settings.zoom, 0.8);
+  assert.equal(b.state.controls.length, 0);
+  const width = parseFloat(b.ids['camera-frame'].style.width);
+  const height = parseFloat(b.ids['camera-frame'].style.height);
+  assert.equal(width / height, 1080 / 1920);
+  assert.equal(b.ids['camera-preview'].style.transform, 'scale(1)');
+  await b.ids['capture-photo'].emit('click');
+  assert.deepEqual(b.state.frames[0].drawArgs, [0,0,1080,1920,0,0,1080,1920]);
 });
 
 test('canceling during a front-camera flip releases a late permission result', async () => {

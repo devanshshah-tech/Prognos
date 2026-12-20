@@ -48,13 +48,12 @@
   const touches = new Map();
   let pinch = null;
 
-  const baseVideoConstraints = {width:{ideal:2048},height:{ideal:1536}};
   // Keep the browser's first camera choice for each direction during this page visit.
   const preferredCameraIds = {environment:'',user:''};
 
   function cameraConstraints(facing, exact = false) {
     const deviceId = preferredCameraIds[facing];
-    return {...baseVideoConstraints, facingMode:exact ? {exact:facing} : {ideal:facing},
+    return {facingMode:exact ? {exact:facing} : {ideal:facing},
       ...(deviceId ? {deviceId:{exact:deviceId}} : {})};
   }
   const pause = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
@@ -284,7 +283,7 @@
     }
   }
 
-  async function configureCamera(current) {
+  function configureCamera(current) {
     const track = current.track;
     const capabilities = current.capabilities;
     const settings = trackSettings(track);
@@ -293,7 +292,8 @@
     current.zoom = current.digitalZoom = current.appliedZoom = 1;
     if (track.applyConstraints && Number.isFinite(range?.min) && range.min > 0 && Number.isFinite(range?.max) && range.max > range.min) {
       current.hardwareZoom = {min:range.min, max:range.max, step:Number.isFinite(range.step) && range.step > 0 ? range.step : 0.1};
-      current.zoom = current.appliedZoom = clampZoom(settings.zoom || 1, current.hardwareZoom);
+      current.zoom = current.appliedZoom = Number.isFinite(settings.zoom) && settings.zoom > 0
+        ? settings.zoom : clampZoom(1, current.hardwareZoom);
     }
     current.torchAvailable = !!track.applyConstraints && supportsTorch(capabilities);
     current.torchCanTry = !!track.applyConstraints && (current.torchAvailable || (currentDirection(current) !== 'front' &&
@@ -304,15 +304,12 @@
     let appliedConstraints = {};
     try { appliedConstraints = track.getConstraints?.() || {}; } catch (error) { /* Keep the requested video constraints. */ }
     const {zoom, torch: previousTorch, advanced, ...constraints} = {...current.videoConstraints,...appliedConstraints};
-    current.baseConstraints = {...constraints, ...(current.deviceId ? {deviceId:{exact:current.deviceId}} : {})};
-    if (current.hardwareZoom) {
-      const nominal = clampZoom(1, current.hardwareZoom);
-      if (Math.abs(current.appliedZoom - nominal) > current.hardwareZoom.step / 2) {
-        const actual = await applyHardwareZoom(current, nominal);
-        if (!cameraIsCurrent(current) || current.track !== track) return;
-        if (actual !== null) current.zoom = current.appliedZoom = actual;
-      }
-    }
+    // Preserve the browser-selected dimensions if a later control needs to reapply constraints.
+    current.baseConstraints = {...constraints,
+      ...(current.deviceId ? {deviceId:{exact:current.deviceId}} : {}),
+      ...(settings.width > 0 ? {width:{ideal:settings.width}} : {}),
+      ...(settings.height > 0 ? {height:{ideal:settings.height}} : {})};
+    current.initialZoom = current.appliedZoom;
     track.addEventListener?.('ended', () => {
       if (camera === current && current.track === track) closeCamera('Camera disconnected. Unconfirmed photographs were discarded.');
     });
@@ -405,7 +402,7 @@
   }
 
   async function resetZoomForTorch(current) {
-    const neutral = clampZoom(1, current.hardwareZoom);
+    const neutral = clampZoom(current.initialZoom, current.hardwareZoom);
     const actual = await applyHardwareZoom(current, neutral);
     if (!cameraIsCurrent(current)) return;
     current.appliedZoom = actual ?? current.appliedZoom;
@@ -442,7 +439,7 @@
           updateCameraControls();
           let verified = await requestTorch(current, torchOn);
           if (!cameraIsCurrent(current)) return;
-          if (!verified && torchOn && current.hardwareZoom && Math.abs(current.appliedZoom - clampZoom(1, current.hardwareZoom)) > current.hardwareZoom.step / 2) {
+          if (!verified && torchOn && current.hardwareZoom && Math.abs(current.appliedZoom - clampZoom(current.initialZoom, current.hardwareZoom)) > current.hardwareZoom.step / 2) {
             await resetZoomForTorch(current);
             if (!cameraIsCurrent(current)) return;
             verified = await requestTorch(current, torchOn);
@@ -510,14 +507,14 @@
     updateCameraControls();
     try {
       if (await openStream(current, cameraConstraints(facing, true), facing, true)) {
-        await configureCamera(current);
+        configureCamera(current);
         return cameraIsCurrent(current) && current.ready;
       }
     } catch (error) {
       if (!cameraIsCurrent(current)) return false;
       try {
         if (await openStream(current, original, originalFacing, true)) {
-          await configureCamera(current);
+          configureCamera(current);
           if (cameraIsCurrent(current)) dialogStatus.textContent = 'Unable to switch cameras. Previous camera restored.';
         }
       } catch (restoreError) {
@@ -591,7 +588,7 @@
     updateCameraControls();
     try {
       dialog.showModal();
-      if (await openInitialCamera(current)) await configureCamera(current);
+      if (await openInitialCamera(current)) configureCamera(current);
     } catch (error) {
       if (camera === current) closeCamera('Unable to open camera. Check camera permission and close other camera apps.');
     }
