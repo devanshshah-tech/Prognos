@@ -957,6 +957,7 @@ class ClinicalWorkflowTests(TestCase):
         self.assertContains(response, 'id="camera-torch"')
         self.assertContains(response, 'id="camera-zoom-in"')
         self.assertContains(response, 'id="camera-flip"')
+        self.assertContains(response, 'id="camera-photo-flash"')
         self.assertNotContains(response, 'id="camera-switch-rear"')
         self.assertNotContains(response, 'type="file"')
         self.assertContains(response, 'name="submission_id"')

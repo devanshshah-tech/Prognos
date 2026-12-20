@@ -13,6 +13,7 @@
   const stagedPreviews = document.getElementById('camera-staged');
   const confirm = document.getElementById('confirm-photos');
   const torch = document.getElementById('camera-torch');
+  const photoFlash = document.getElementById('camera-photo-flash');
   const flipCamera = document.getElementById('camera-flip');
   const zoomOut = document.getElementById('camera-zoom-out');
   const zoomIn = document.getElementById('camera-zoom-in');
@@ -159,6 +160,11 @@
     else torch.textContent = 'Try flashlight';
     torch.setAttribute('aria-pressed', camera?.torchAttempted && camera.appliedTorch === null
       ? 'mixed' : String(camera?.appliedTorch === true));
+    const flashAvailable = ready && !!camera.photoCapture && camera.appliedTorch !== true;
+    photoFlash.hidden = !flashAvailable;
+    photoFlash.disabled = !flashAvailable || camera.capturing || camera.controlPending;
+    photoFlash.setAttribute('aria-pressed', String(!!camera?.photoFlashEnabled));
+    photoFlash.textContent = camera?.photoFlashEnabled ? 'Flash on capture: on' : 'Flash on capture: off';
     const flipLabel = camera?.facing === 'user' ? 'Switch to rear camera' : 'Switch to front camera';
     flipCamera.setAttribute('aria-label', flipLabel);
     flipCamera.setAttribute('title', flipLabel);
@@ -184,6 +190,8 @@
     const stream = current.stream;
     current.stream = null;
     current.track = null;
+    current.photoCapture = null;
+    current.photoFlashEnabled = false;
     if (video.srcObject === stream) video.srcObject = null;
     stream?.getTracks().forEach(track => track.stop());
   }
@@ -291,6 +299,9 @@
     const range = capabilities.zoom;
     current.hardwareZoom = null;
     current.controlStalled = false;
+    current.photoCapture = null;
+    current.photoFlashEnabled = false;
+    current.photoFlashProbePending = false;
     current.zoom = current.digitalZoom = current.appliedZoom = 1;
     current.torchAvailable = !!track.applyConstraints && supportsTorch(capabilities);
     // A rear stream without a reported toggleable torch can still support pinch
@@ -323,6 +334,7 @@
       : 'Pinch to zoom. Tap the shutter to take a photograph.';
     updateCameraControls();
     resizeFrame();
+    discoverPhotoFlash(current);
   }
 
   function closeCamera(message) {
@@ -346,6 +358,38 @@
     current.hardwareZoom = null;
     current.zoom = current.digitalZoom = clampZoom(requested / (actual || 1), digitalRange);
     dialogStatus.textContent = 'Camera zoom is limited. Digital zoom is available.';
+  }
+
+  async function withCameraDeadline(operation, milliseconds) {
+    let timer;
+    try {
+      return await Promise.race([
+        operation,
+        new Promise((resolve, reject) => {
+          timer = setTimeout(() => reject(new Error('Camera operation timed out')), milliseconds);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function discoverPhotoFlash(current) {
+    if (current.facing !== 'environment' || current.photoCapture || current.photoFlashProbePending ||
+        typeof window.ImageCapture !== 'function' || typeof window.createImageBitmap !== 'function') return;
+    const track = current.track;
+    current.photoFlashProbePending = true;
+    try {
+      const imageCapture = new window.ImageCapture(track);
+      const capabilities = await withCameraDeadline(imageCapture.getPhotoCapabilities(), constraintTimeout);
+      if (!cameraIsCurrent(current) || current.track !== track || !capabilities.fillLightMode?.includes('flash')) return;
+      current.photoCapture = imageCapture;
+      updateCameraControls();
+    } catch (error) {
+      // The continuous flashlight and normal shutter remain available.
+    } finally {
+      if (cameraIsCurrent(current) && current.track === track) current.photoFlashProbePending = false;
+    }
   }
 
   async function applyTrackConstraints(current, constraints) {
@@ -388,17 +432,25 @@
 
   async function requestTorch(current, target) {
     const track = current.track;
+    // Some Android camera drivers report torch support only after preview has run.
+    current.capabilities = await readStreamingCapabilities(current);
+    if (!cameraIsCurrent(current) || current.track !== track) return false;
+    if (supportsTorch(current.capabilities)) current.torchAvailable = true;
     const before = {...trackSettings(track)};
     // Apply the light independently. Reapplying camera presets/zoom in this call can extinguish the light.
     const attempts = [
       {advanced:[{torch:target}]},
+      {torch:{exact:target}},
+      {torch:target},
       {...current.baseConstraints, torch:{exact:target}},
       {...current.baseConstraints, advanced:[{torch:target}]},
     ];
     let workingReducedResolution = null;
+    const firstResolutionPreservingAttempt = 3;
     current.torchResolutionReduced = false;
     for (let i = 0; i < attempts.length; i++) {
       if (!cameraIsCurrent(current) || current.track !== track) return false;
+      if (workingReducedResolution && i < firstResolutionPreservingAttempt) continue;
       if (!await applyTrackConstraints(current, attempts[i])) {
         if (current.controlStalled) return false;
         continue;
@@ -474,10 +526,17 @@
             verified = await requestTorch(current, torchOn);
             if (!cameraIsCurrent(current)) return;
           }
+          if (!verified && torchOn && !current.controlStalled) {
+            await discoverPhotoFlash(current);
+            if (!cameraIsCurrent(current)) return;
+          }
           current.torchChanging = false;
           current.torchAttempted = true;
           current.appliedTorch = verified ? torchOn : null;
-          if (verified && torchOn) current.torchAvailable = true;
+          if (verified && torchOn) {
+            current.torchAvailable = true;
+            current.photoFlashEnabled = false;
+          }
           const reportedZoom = trackSettings(current.track).zoom;
           if (current.hardwareZoom && Number.isFinite(reportedZoom) && reportedZoom > 0 &&
               Math.abs(reportedZoom - current.appliedZoom) > current.hardwareZoom.step / 2) {
@@ -488,7 +547,9 @@
             if (current.hardwareZoom) useDigitalZoom(current, current.zoom, current.appliedZoom);
             dialogStatus.textContent = 'Camera control timed out. Close the camera to release the flashlight, or take photos with digital zoom.';
           } else if (!verified) dialogStatus.textContent = torchOn
-            ? 'Camera did not confirm the flashlight. Tap again to switch it off, then retry.'
+            ? (current.photoCapture
+              ? 'Continuous flashlight unconfirmed. Try Flash on capture for the next photograph.'
+              : 'Camera did not confirm the flashlight. Tap again to switch it off, then retry.')
             : 'Camera did not confirm the flashlight is off. Retry or close the camera to release it.';
           else if (current.torchResolutionReduced) dialogStatus.textContent = 'Camera resolution changed. Check photograph detail before adding it.';
           else if (current.hardwareZoom) dialogStatus.textContent = 'Pinch to zoom. Tap the shutter to take a photograph.';
@@ -526,6 +587,15 @@
     camera.torchOn = camera.torchAttempted && camera.appliedTorch === null && !camera.torchOn ? false : !camera.torchOn;
     camera.torchPending = true;
     return applyCameraControls(camera);
+  });
+
+  photoFlash.addEventListener('click', () => {
+    if (!camera?.ready || !camera.photoCapture || camera.controlPending || camera.capturing || camera.appliedTorch === true) return;
+    camera.photoFlashEnabled = !camera.photoFlashEnabled;
+    dialogStatus.textContent = camera.photoFlashEnabled
+      ? 'Flash requested at the shutter. Review the captured framing and lighting.'
+      : 'Flash on capture disabled.';
+    updateCameraControls();
   });
 
   async function replaceCamera(current, facing) {
@@ -647,15 +717,43 @@
     }
     current.capturing = true;
     updateCameraControls();
+    const useFlash = current.photoFlashEnabled && !!current.photoCapture;
+    let stillImage = null;
     try {
+      const previewWidth = video.videoWidth;
+      const previewHeight = video.videoHeight;
+      const zoom = current.digitalZoom;
+      let source = video;
+      let sourceWidth = previewWidth;
+      let sourceHeight = previewHeight;
+      if (useFlash) {
+        dialogStatus.textContent = 'Capturing with flash...';
+        const original = await withCameraDeadline(current.photoCapture.takePhoto({fillLightMode:'flash'}), 10000);
+        if (!cameraIsCurrent(current)) return;
+        const decoding = window.createImageBitmap(original, {imageOrientation:'from-image'});
+        try {
+          stillImage = await withCameraDeadline(decoding, 5000);
+        } catch (error) {
+          // A late decoder result after the deadline must also be released.
+          decoding.then(bitmap => bitmap.close(), () => {});
+          throw error;
+        }
+        if (!cameraIsCurrent(current)) return;
+        source = stillImage;
+        sourceWidth = stillImage.width;
+        sourceHeight = stillImage.height;
+      }
       const canvas = document.createElement('canvas');
       current.canvas = canvas;
-      const width = video.videoWidth / current.digitalZoom;
-      const height = video.videoHeight / current.digitalZoom;
+      // Match the live view's aspect ratio and digital crop, including when the
+      // camera's still-photo mode uses a different sensor aspect ratio.
+      const previewAspect = previewWidth / previewHeight;
+      const width = (stillImage ? Math.min(sourceWidth, sourceHeight * previewAspect) : sourceWidth) / zoom;
+      const height = (stillImage ? Math.min(sourceHeight, sourceWidth / previewAspect) : sourceHeight) / zoom;
       const ratio = Math.min(1, 2048 / Math.max(width, height));
       canvas.width = Math.max(1, Math.round(width * ratio));
       canvas.height = Math.max(1, Math.round(height * ratio));
-      canvas.getContext('2d').drawImage(video, (video.videoWidth-width)/2, (video.videoHeight-height)/2,
+      canvas.getContext('2d').drawImage(source, (sourceWidth-width)/2, (sourceHeight-height)/2,
         width, height, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
       canvas.width = canvas.height = 0;
@@ -668,8 +766,17 @@
       dialogStatus.textContent = photos.length + current.staged.length === maxPhotos
         ? '10 photographs taken. Tap the tick to add photos to the queue.' : 'Photograph taken. Continue capturing or tap the tick.';
     } catch (error) {
-      if (camera === current) dialogStatus.textContent = 'Capture failed. Please try again.';
+      if (camera === current) {
+        if (useFlash) {
+          current.photoFlashEnabled = false;
+          current.photoCapture = null;
+          dialogStatus.textContent = 'Flash capture failed. Take a normal photograph, or reopen the camera to retry flash.';
+        } else {
+          dialogStatus.textContent = 'Capture failed. Please try again.';
+        }
+      }
     } finally {
+      stillImage?.close();
       if (current.canvas) current.canvas.width = current.canvas.height = 0;
       current.canvas = null;
       current.capturing = false;

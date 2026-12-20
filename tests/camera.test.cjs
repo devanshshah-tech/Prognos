@@ -24,7 +24,7 @@ function browser(uploadsEnabled = true) {
   const ids = Object.fromEntries(['patient-form', 'camera-preview', 'start-camera', 'capture-photo', 'stop-camera',
     'camera-status', 'submit-status', 'submit-button', 'photo-previews', 'id_consent_confirmed', 'camera-dialog',
     'camera-stage', 'camera-frame', 'camera-dialog-status', 'camera-session-count', 'camera-staged', 'confirm-photos',
-    'camera-torch', 'camera-zoom-out', 'camera-zoom-in', 'camera-zoom-value', 'camera-flip'].map(id => [id, new Element()]));
+    'camera-torch', 'camera-photo-flash', 'camera-zoom-out', 'camera-zoom-in', 'camera-zoom-value', 'camera-flip'].map(id => [id, new Element()]));
   ids['patient-form'].action = 'https://clinic.example.test/submit-patient-details/';
   ids['patient-form'].dataset = {uploadsEnabled: String(uploadsEnabled)};
   ids['patient-form'].reportValidity = () => true;
@@ -110,6 +110,27 @@ function testCamera(b, id, capabilities, facing = 'environment') {
     },
   };
   return {track, settings, stream:{getTracks:() => [track], getVideoTracks:() => [track]}};
+}
+
+function enablePhotoFlash(b, options = {}) {
+  const original = new Blob(['synthetic-still-photo'], {type:'image/jpeg'});
+  const bitmap = {width:4000, height:2250, closed:false, close() { this.closed = true; }};
+  const calls = [];
+  b.window.ImageCapture = class {
+    constructor(track) { assert.ok(track); }
+    async getPhotoCapabilities() { return {fillLightMode:options.modes || ['off', 'flash']}; }
+    async takePhoto(settings) {
+      calls.push(settings);
+      if (options.capture) return options.capture();
+      return original;
+    }
+  };
+  b.window.createImageBitmap = async (blob, settings) => {
+    assert.equal(blob, original);
+    assert.equal(settings.imageOrientation, 'from-image');
+    return bitmap;
+  };
+  return {bitmap, calls, original};
 }
 
 test('workspace capture accepts confirmation only under the same workspace', async () => {
@@ -341,6 +362,23 @@ test('ignored advanced torch request retries a required torch constraint', async
   assert.equal(b.ids['camera-torch'].textContent, 'Flashlight on');
 });
 
+test('a delayed torch capability is refreshed at the user request without changing lens', async () => {
+  const b = browser();
+  b.state.settings.facingMode = 'environment';
+  await b.ids['start-camera'].emit('click');
+  assert.equal(b.ids['camera-torch'].textContent, 'Try flashlight');
+  b.state.capabilities = {torch:true};
+  b.stream.getVideoTracks()[0].applyConstraints = async constraints => {
+    b.state.controls.push(constraints);
+    if (constraints.torch === true) b.state.settings.torch = true;
+  };
+  await b.ids['camera-torch'].emit('click');
+  assert.equal(b.ids['camera-torch'].textContent, 'Flashlight on');
+  assert.equal(b.state.cameraCalls, 1);
+  assert.equal(b.state.controls.length, 3);
+  assert.equal(b.state.controls[2].torch, true);
+});
+
 test('a torch-only command that reduces the camera resolution retries with capture constraints', async () => {
   const b = browser();
   b.state.capabilities = {torch:true};
@@ -348,7 +386,7 @@ test('a torch-only command that reduces the camera resolution retries with captu
   b.state.settings.height = 1536;
   b.stream.getVideoTracks()[0].applyConstraints = async constraints => {
     b.state.controls.push(constraints);
-    if (constraints.torch?.exact === true) {
+    if (constraints.torch?.exact === true && constraints.width && constraints.height) {
       b.state.settings.width = constraints.width.ideal;
       b.state.settings.height = constraints.height.ideal;
       b.state.settings.torch = true;
@@ -552,6 +590,7 @@ test('canceling a pending torch request prevents any further hardware attempts',
   };
   await b.ids['start-camera'].emit('click');
   const turningOn = b.ids['camera-torch'].emit('click');
+  await waitFor(() => typeof finish === 'function');
   b.ids['stop-camera'].emit('click');
   finish();
   await turningOn;
@@ -663,6 +702,97 @@ test('a stalled flashlight attempt does not prevent capture or digital zoom', as
   assert.equal(b.ids['capture-photo'].disabled, false);
   await b.ids['capture-photo'].emit('click');
   assert.deepEqual(b.state.frames[0].drawArgs, [1024,768,2048,1536,0,0,2048,1536]);
+});
+
+test('a rear camera with still flash support offers flash at the shutter without switching lens', async () => {
+  const b = browser();
+  b.state.settings.facingMode = 'environment';
+  const still = enablePhotoFlash(b);
+  await b.ids['start-camera'].emit('click');
+  await waitFor(() => !b.ids['camera-photo-flash'].hidden);
+  assert.equal(b.ids['camera-photo-flash'].attributes['aria-pressed'], 'false');
+  b.ids['camera-photo-flash'].emit('click');
+  pinchToDouble(b);
+  await b.ids['capture-photo'].emit('click');
+  assert.equal(still.calls.length, 1);
+  assert.equal(still.calls[0].fillLightMode, 'flash');
+  assert.equal(b.state.cameraCalls, 1);
+  assert.deepEqual(b.state.frames[0].drawArgs, [1250,562.5,1500,1125,0,0,1500,1125]);
+  assert.equal(still.bitmap.closed, true);
+  assert.equal(b.ids['camera-staged'].children.length, 1);
+  b.ids['confirm-photos'].emit('click');
+  assert.equal(b.ids['photo-previews'].children.length, 1);
+  await b.ids['patient-form'].emit('submit');
+  const queued = b.state.submissions[0].body.fields.find(field => field[0] === 'patient_images');
+  assert.notEqual(queued[1], still.original);
+  assert.equal(queued[1].type, 'image/jpeg');
+});
+
+test('a browser with no still flash capability does not offer flash on capture', async () => {
+  const b = browser();
+  b.state.settings.facingMode = 'environment';
+  const still = enablePhotoFlash(b, {modes:['off','auto']});
+  await b.ids['start-camera'].emit('click');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(b.ids['camera-photo-flash'].hidden, true);
+  await b.ids['capture-photo'].emit('click');
+  assert.equal(still.calls.length, 0);
+  assert.equal(b.state.frames.length, 1);
+});
+
+test('a failed flash capture leaves staged photos intact and enables normal capture', async () => {
+  const b = browser();
+  b.state.settings.facingMode = 'environment';
+  enablePhotoFlash(b, {capture:async () => {throw Error('Flash unavailable');}});
+  await b.ids['start-camera'].emit('click');
+  await waitFor(() => !b.ids['camera-photo-flash'].hidden);
+  await b.ids['capture-photo'].emit('click');
+  b.ids['camera-photo-flash'].emit('click');
+  await b.ids['capture-photo'].emit('click');
+  assert.equal(b.ids['camera-staged'].children.length, 1);
+  assert.equal(b.ids['camera-photo-flash'].hidden, true);
+  assert.match(b.ids['camera-dialog-status'].textContent, /Flash capture failed/);
+  assert.equal(b.ids['capture-photo'].disabled, false);
+  await b.ids['capture-photo'].emit('click');
+  assert.equal(b.ids['camera-staged'].children.length, 2);
+});
+
+test('canceling an in-flight flash capture discards its late image', async () => {
+  const b = browser();
+  b.state.settings.facingMode = 'environment';
+  let finish;
+  const still = enablePhotoFlash(b, {capture:() => new Promise(resolve => {finish = resolve;})});
+  await b.ids['start-camera'].emit('click');
+  await waitFor(() => !b.ids['camera-photo-flash'].hidden);
+  b.ids['camera-photo-flash'].emit('click');
+  const capturing = b.ids['capture-photo'].emit('click');
+  b.ids['stop-camera'].emit('click');
+  finish(still.original);
+  await capturing;
+  assert.equal(still.bitmap.closed, false);
+  assert.equal(b.state.frames.length, 0);
+  assert.equal(b.state.urls.length, 0);
+  assert.equal(b.state.stops, 1);
+});
+
+test('a late decoded still image is released after camera cancellation', async () => {
+  const b = browser();
+  b.state.settings.facingMode = 'environment';
+  const still = enablePhotoFlash(b);
+  let finish;
+  b.window.createImageBitmap = () => new Promise(resolve => {finish = resolve;});
+  await b.ids['start-camera'].emit('click');
+  await waitFor(() => !b.ids['camera-photo-flash'].hidden);
+  b.ids['camera-photo-flash'].emit('click');
+  const capturing = b.ids['capture-photo'].emit('click');
+  await waitFor(() => typeof finish === 'function');
+  b.ids['stop-camera'].emit('click');
+  finish(still.bitmap);
+  await capturing;
+  assert.equal(still.bitmap.closed, true);
+  assert.equal(b.state.urls.length, 0);
+  assert.equal(b.state.frames.length, 0);
+  assert.equal(b.state.stops, 1);
 });
 
 test('the ten-photo limit covers both the confirmed queue and the current camera session', async () => {
