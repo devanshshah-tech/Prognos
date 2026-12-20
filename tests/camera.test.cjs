@@ -24,7 +24,7 @@ function browser(uploadsEnabled = true) {
   const ids = Object.fromEntries(['patient-form', 'camera-preview', 'start-camera', 'capture-photo', 'stop-camera',
     'camera-status', 'submit-status', 'submit-button', 'photo-previews', 'id_consent_confirmed', 'camera-dialog',
     'camera-stage', 'camera-frame', 'camera-dialog-status', 'camera-session-count', 'camera-staged', 'confirm-photos',
-    'camera-torch', 'camera-zoom-out', 'camera-zoom-in', 'camera-zoom-value', 'camera-switch-rear'].map(id => [id, new Element()]));
+    'camera-torch', 'camera-zoom-out', 'camera-zoom-in', 'camera-zoom-value', 'camera-flip'].map(id => [id, new Element()]));
   ids['patient-form'].action = 'https://clinic.example.test/submit-patient-details/';
   ids['patient-form'].dataset = {uploadsEnabled: String(uploadsEnabled)};
   ids['patient-form'].reportValidity = () => true;
@@ -110,10 +110,6 @@ function testCamera(b, id, capabilities, facing = 'environment') {
     },
   };
   return {track, settings, stream:{getTracks:() => [track], getVideoTracks:() => [track]}};
-}
-
-function rearDevice(id, capabilities) {
-  return {kind:'videoinput', deviceId:id, label:'Back camera', getCapabilities:() => ({facingMode:['environment'], ...capabilities})};
 }
 
 test('workspace capture accepts confirmation only under the same workspace', async () => {
@@ -243,7 +239,7 @@ test('camera zoom and flashlight use separate hardware constraints with verified
   b.state.supportedConstraints = {zoom:true};
   b.state.capabilities = {zoom:{min:1,max:4,step:0.1}, torch:true};
   await b.ids['start-camera'].emit('click');
-  assert.equal(b.state.requests[0].video.zoom, true);
+  assert.equal(b.state.requests[0].video.zoom, undefined);
   assert.equal(b.ids['camera-torch'].disabled, false);
   pinchToDouble(b);
   await new Promise(resolve => setImmediate(resolve));
@@ -280,53 +276,35 @@ test('flashlight capability is checked again after the video starts streaming', 
   assert.equal(b.ids['camera-torch'].textContent, 'Flashlight off');
 });
 
-test('a torch-capable rear lens is preferred over another rear lens without torch', async () => {
+test('each opening keeps the original rear camera without probing alternate lenses', async () => {
   const b = browser();
   b.state.supportedConstraints = {zoom:true,torch:true};
-  const primary = testCamera(b, 'rear-zoom', {torch:false,zoom:{min:1,max:4,step:0.1}});
-  const wide = testCamera(b, 'rear-wide', {torch:true});
-  b.navigator.mediaDevices.enumerateDevices = async () => [
-    {kind:'videoinput',deviceId:'front',label:'Front camera'},
-    rearDevice('rear-zoom',{torch:false}),
-    rearDevice('rear-wide',{torch:true}),
-  ];
+  b.navigator.mediaDevices.enumerateDevices = async () => {
+    assert.fail('Camera selection must not enumerate alternate lenses');
+  };
   b.navigator.mediaDevices.getUserMedia = async request => {
     b.state.requests.push(request);
-    b.state.cameraCalls++;
-    return request.video.deviceId?.exact === 'rear-wide' ? wide.stream : primary.stream;
+    const id = b.state.requests.length === 1 ? 'rear-normal' : request.video.deviceId?.exact || 'rear-wide';
+    return testCamera(b, id, {torch:false}).stream;
   };
+  await captureAndConfirm(b);
   await b.ids['start-camera'].emit('click');
-  assert.equal(b.state.cameraCalls, 2);
-  assert.equal(primary.track.stopped, true);
-  assert.equal(wide.track.stopped, false);
-  assert.equal(b.state.requests[1].video.deviceId.exact, 'rear-wide');
-  assert.equal(b.state.requests[1].video.zoom, undefined);
-  assert.equal(b.ids['camera-torch'].textContent, 'Flashlight off');
-  await b.ids['camera-torch'].emit('click');
-  assert.equal(wide.settings.torch, true);
-  await b.ids['capture-photo'].emit('click');
-  b.ids['confirm-photos'].emit('click');
-  assert.equal(wide.track.stopped, true);
-  assert.equal(b.ids['photo-previews'].children.length, 1);
+  assert.equal(b.state.requests.length, 2);
+  assert.equal(b.state.requests[0].video.facingMode.ideal, 'environment');
+  assert.equal(b.state.requests[1].video.deviceId.exact, 'rear-normal');
+  assert.ok(b.state.requests.every(request => request.video.zoom === undefined));
+  assert.equal(b.ids['camera-zoom-value'].textContent, '1\u00d7 digital');
+  assert.equal(b.ids['camera-flip'].attributes['aria-label'], 'Switch to front camera');
 });
 
-test('a standard rear-camera request can find torch when the zoom-preferred camera cannot', async () => {
+test('a camera retaining optical zoom is reset to normal magnification on opening', async () => {
   const b = browser();
-  b.state.supportedConstraints = {zoom:true,torch:true};
-  const zoomCamera = testCamera(b,'rear-zoom',{torch:false});
-  const wide = testCamera(b,'rear-wide',{torch:[true,false]});
-  b.navigator.mediaDevices.getUserMedia = async request => {
-    b.state.requests.push(request);
-    b.state.cameraCalls++;
-    return request.video.zoom ? zoomCamera.stream : wide.stream;
-  };
+  b.state.capabilities = {zoom:{min:0.5,max:4,step:0.1}, torch:true};
+  b.state.settings.zoom = 0.5;
   await b.ids['start-camera'].emit('click');
-  assert.equal(b.state.cameraCalls, 2);
-  assert.equal(b.state.requests[1].video.facingMode.exact, 'environment');
-  assert.equal(zoomCamera.track.stopped, true);
-  assert.equal(b.ids['camera-torch'].disabled, false);
-  await b.ids['camera-torch'].emit('click');
-  assert.equal(wide.settings.torch, true);
+  assert.equal(b.state.settings.zoom, 1);
+  assert.equal(b.ids['camera-zoom-value'].textContent, '1\u00d7');
+  assert.equal(b.state.cameraCalls, 1);
 });
 
 test('rear camera with missing torch metadata can attempt and verify the light', async () => {
@@ -419,82 +397,101 @@ test('hardware zoom extinguishing the torch restores light and switches to digit
   assert.deepEqual(b.state.frames[0].drawArgs, [1024,768,2048,1536,0,0,2048,1536]);
 });
 
-test('a failed torch command on a zoom-authorized camera retries the same rear lens without hardware zoom', async () => {
+test('a failed flashlight request stays on the original rear camera and preserves staged photos', async () => {
   const b = browser();
+  b.state.capabilities = {zoom:{min:1,max:4,step:0.1},torch:true};
   b.state.supportedConstraints = {zoom:true,torch:true};
-  const zoomCamera = testCamera(b,'rear-1',{zoom:{min:1,max:4,step:0.1},torch:true});
-  const standardCamera = testCamera(b,'rear-1',{torch:true});
-  zoomCamera.track.applyConstraints = async () => {}; // Browser accepts commands but ignores the torch.
-  b.navigator.mediaDevices.getUserMedia = async request => {
-    b.state.requests.push(request);
-    return request.video.zoom ? zoomCamera.stream : standardCamera.stream;
-  };
+  b.stream.getVideoTracks()[0].applyConstraints = async () => {};
   await b.ids['start-camera'].emit('click');
   await b.ids['capture-photo'].emit('click');
   await b.ids['camera-torch'].emit('click');
-  assert.equal(b.state.requests.length, 2);
-  assert.equal(b.state.requests[1].video.zoom, undefined);
-  assert.equal(b.state.requests[1].video.deviceId.exact, 'rear-1');
-  assert.equal(zoomCamera.track.stopped, true);
-  assert.equal(standardCamera.settings.torch, true);
-  assert.equal(b.ids['camera-torch'].textContent, 'Flashlight on');
-  assert.match(b.ids['camera-zoom-value'].textContent, /digital/);
+  assert.equal(b.state.cameraCalls, 1);
+  assert.equal(b.state.stops, 0);
+  assert.equal(b.ids['camera-torch'].textContent, 'Flashlight unverified');
   assert.equal(b.ids['camera-staged'].children.length, 1);
   b.ids['confirm-photos'].emit('click');
   assert.equal(b.ids['photo-previews'].children.length, 1);
-  assert.equal(standardCamera.track.stopped, true);
 });
 
-test('switching rear cameras releases the old track and preserves staged photos', async () => {
+test('flipping front and back preserves staged photos and returns to the original rear camera', async () => {
   const b = browser();
   const primary = testCamera(b,'rear-1',{torch:true});
-  const alternate = testCamera(b,'rear-2',{torch:true});
-  b.navigator.mediaDevices.enumerateDevices = async () => [rearDevice('rear-1',{torch:true}),rearDevice('rear-2',{torch:true})];
-  b.navigator.mediaDevices.getUserMedia = async request => request.video.deviceId?.exact === 'rear-2' ? alternate.stream : primary.stream;
+  const front = testCamera(b,'front-1',{},'user');
+  b.navigator.mediaDevices.getUserMedia = async request => {
+    b.state.requests.push(request);
+    if (request.video.facingMode.exact === 'user') return front.stream;
+    if (b.state.requests.length === 1) return primary.stream;
+    return testCamera(b, request.video.deviceId?.exact || 'rear-wide', {torch:true}).stream;
+  };
   await b.ids['start-camera'].emit('click');
-  await b.ids['camera-torch'].emit('click');
   await b.ids['capture-photo'].emit('click');
-  assert.equal(b.ids['camera-switch-rear'].hidden, false);
-  assert.equal(b.ids['camera-staged'].children.length, 1);
-  await b.ids['camera-switch-rear'].emit('click');
+  await b.ids['camera-flip'].emit('click');
   assert.equal(primary.track.stopped, true);
-  assert.equal(alternate.track.stopped, false);
+  assert.equal(front.track.stopped, false);
+  assert.equal(b.ids['camera-flip'].attributes['aria-label'], 'Switch to rear camera');
+  assert.equal(b.ids['camera-torch'].disabled, true);
   assert.equal(b.ids['camera-staged'].children.length, 1);
-  assert.deepEqual(b.state.revoked, []);
-  await b.ids['camera-torch'].emit('click');
-  assert.equal(alternate.settings.torch, true);
+  await b.ids['camera-flip'].emit('click');
+  assert.equal(front.track.stopped, true);
+  assert.equal(b.state.requests[2].video.deviceId.exact, 'rear-1');
+  assert.equal(b.state.requests[2].video.facingMode.exact, 'environment');
+  await b.ids['camera-flip'].emit('click');
   await b.ids['capture-photo'].emit('click');
   b.ids['confirm-photos'].emit('click');
-  assert.equal(alternate.track.stopped, true);
   assert.equal(b.ids['photo-previews'].children.length, 2);
+  await b.ids['start-camera'].emit('click');
+  assert.equal(b.state.requests[4].video.facingMode.ideal, 'environment');
+  assert.equal(b.state.requests[4].video.deviceId.exact, 'rear-1');
 });
 
-test('canceling during rear-camera selection releases a late permission result', async () => {
+test('canceling during a front-camera flip releases a late permission result', async () => {
   const b = browser();
-  const primary = testCamera(b,'rear-1',{torch:false});
-  const alternate = testCamera(b,'rear-2',{torch:true});
-  let finishAlternate;
-  b.navigator.mediaDevices.enumerateDevices = async () => [rearDevice('rear-1',{torch:false}),rearDevice('rear-2',{torch:true})];
+  const primary = testCamera(b,'rear-1',{torch:true});
+  const front = testCamera(b,'front-1',{},'user');
+  let finishFront;
   b.navigator.mediaDevices.getUserMedia = async request => {
-    if (request.video.deviceId?.exact === 'rear-2') return new Promise(resolve => {finishAlternate = resolve;});
+    if (request.video.facingMode.exact === 'user') return new Promise(resolve => {finishFront = resolve;});
     return primary.stream;
   };
-  const opening = b.ids['start-camera'].emit('click');
-  await waitFor(() => !!finishAlternate);
+  await b.ids['start-camera'].emit('click');
+  const flipping = b.ids['camera-flip'].emit('click');
+  await waitFor(() => !!finishFront);
   assert.equal(primary.track.stopped, true);
   b.ids['stop-camera'].emit('click');
-  finishAlternate(alternate.stream);
-  await opening;
-  assert.equal(alternate.track.stopped, true);
+  finishFront(front.stream);
+  await flipping;
+  assert.equal(front.track.stopped, true);
   assert.equal(b.ids['camera-preview'].srcObject, null);
   assert.equal(b.ids['camera-dialog'].open, false);
   assert.equal(b.state.urls.length, 0);
 });
 
+test('an unavailable front camera restores the same rear camera', async () => {
+  const b = browser();
+  const primary = testCamera(b,'rear-normal',{torch:true});
+  const restored = testCamera(b,'rear-normal',{torch:true});
+  b.navigator.mediaDevices.getUserMedia = async request => {
+    b.state.requests.push(request);
+    if (request.video.facingMode.exact === 'user') throw Error('No front camera');
+    if (b.state.requests.length === 1) return primary.stream;
+    assert.equal(request.video.deviceId.exact, 'rear-normal');
+    return restored.stream;
+  };
+  await b.ids['start-camera'].emit('click');
+  await b.ids['capture-photo'].emit('click');
+  await b.ids['camera-flip'].emit('click');
+  assert.equal(b.state.requests.length, 3);
+  assert.equal(primary.track.stopped, true);
+  assert.equal(b.ids['camera-preview'].srcObject, restored.stream);
+  assert.equal(b.ids['camera-flip'].attributes['aria-label'], 'Switch to front camera');
+  assert.equal(b.ids['camera-staged'].children.length, 1);
+  b.ids['confirm-photos'].emit('click');
+  assert.equal(b.ids['photo-previews'].children.length, 1);
+});
+
 test('failed camera switching keeps staged photographs available for confirmation', async () => {
   const b = browser();
   const primary = testCamera(b,'rear-1',{torch:true});
-  b.navigator.mediaDevices.enumerateDevices = async () => [rearDevice('rear-1',{torch:true}),rearDevice('rear-2',{torch:true})];
   let requests = 0;
   b.navigator.mediaDevices.getUserMedia = async () => {
     if (++requests === 1) return primary.stream;
@@ -502,7 +499,7 @@ test('failed camera switching keeps staged photographs available for confirmatio
   };
   await b.ids['start-camera'].emit('click');
   await b.ids['capture-photo'].emit('click');
-  await b.ids['camera-switch-rear'].emit('click');
+  await b.ids['camera-flip'].emit('click');
   assert.equal(primary.track.stopped, true);
   assert.equal(b.ids['camera-preview'].srcObject, null);
   assert.equal(b.ids['capture-photo'].disabled, true);
@@ -530,7 +527,7 @@ test('canceling a pending torch request prevents any further hardware attempts',
   assert.equal(b.ids['camera-torch'].disabled, true);
 });
 
-test('denied camera zoom permission can fall back to an already authorized camera', async () => {
+test('opening avoids unnecessary camera zoom permission', async () => {
   const b = browser();
   b.state.supportedConstraints = {zoom:true};
   b.navigator.permissions = {query: async () => ({state:'granted'})};

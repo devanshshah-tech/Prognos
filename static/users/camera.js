@@ -13,7 +13,7 @@
   const stagedPreviews = document.getElementById('camera-staged');
   const confirm = document.getElementById('confirm-photos');
   const torch = document.getElementById('camera-torch');
-  const switchRear = document.getElementById('camera-switch-rear');
+  const flipCamera = document.getElementById('camera-flip');
   const zoomOut = document.getElementById('camera-zoom-out');
   const zoomIn = document.getElementById('camera-zoom-in');
   const zoomValue = document.getElementById('camera-zoom-value');
@@ -48,7 +48,15 @@
   const touches = new Map();
   let pinch = null;
 
-  const baseVideoConstraints = {facingMode:{ideal:'environment'},width:{ideal:2048},height:{ideal:1536}};
+  const baseVideoConstraints = {width:{ideal:2048},height:{ideal:1536}};
+  // Keep the browser's first camera choice for each direction during this page visit.
+  const preferredCameraIds = {environment:'',user:''};
+
+  function cameraConstraints(facing, exact = false) {
+    const deviceId = preferredCameraIds[facing];
+    return {...baseVideoConstraints, facingMode:exact ? {exact:facing} : {ideal:facing},
+      ...(deviceId ? {deviceId:{exact:deviceId}} : {})};
+  }
   const pause = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
   function cameraIsCurrent(current) {
@@ -151,9 +159,10 @@
     else torch.textContent = 'Try flashlight';
     torch.setAttribute('aria-pressed', camera?.torchAttempted && camera.appliedTorch === null
       ? 'mixed' : String(camera?.appliedTorch === true));
-    const hasAlternate = camera?.rearCameras?.some(device => device.id !== camera.deviceId);
-    switchRear.hidden = !hasAlternate;
-    switchRear.disabled = !hasAlternate || !ready || camera.controlPending || camera.capturing;
+    const flipLabel = camera?.facing === 'user' ? 'Switch to rear camera' : 'Switch to front camera';
+    flipCamera.setAttribute('aria-label', flipLabel);
+    flipCamera.setAttribute('title', flipLabel);
+    flipCamera.disabled = !ready || camera.controlPending || camera.capturing || camera.switching;
     zoomOut.disabled = !ready || camera.capturing || zoom <= range.min;
     zoomIn.disabled = !ready || camera.capturing || zoom >= range.max;
     zoomValue.textContent = `${Number(zoom.toFixed(2))}\u00d7${ready && !camera.hardwareZoom ? ' digital' : ''}`;
@@ -195,9 +204,8 @@
   function currentDirection(current) {
     const direction = cameraDirection(trackSettings(current.track), current.capabilities, current.track?.label);
     if (direction) return direction;
-    if (current.videoConstraints?.facingMode?.exact === 'environment' ||
-        current.rearCameras?.some(device => device.id === current.deviceId)) return 'rear';
-    return '';
+    const requested = current.videoConstraints?.facingMode?.exact;
+    return requested === 'environment' ? 'rear' : requested === 'user' ? 'front' : '';
   }
 
   function cameraDeviceId(current) {
@@ -224,7 +232,7 @@
     return capabilities;
   }
 
-  async function openStream(current, constraints) {
+  async function openStream(current, constraints, facing, requireDirection = false) {
     if (!cameraIsCurrent(current)) return false;
     releaseStream(current);
     const stream = await navigator.mediaDevices.getUserMedia({audio:false,video:constraints});
@@ -252,7 +260,12 @@
         return false;
       }
       if (current.track.readyState === 'ended') throw new Error('Camera track ended');
+      const direction = cameraDirection(trackSettings(current.track), current.capabilities, current.track.label);
+      const actualFacing = direction === 'front' ? 'user' : direction === 'rear' ? 'environment' : facing;
+      if (requireDirection && actualFacing !== facing) throw new Error('Requested camera direction unavailable');
+      current.facing = actualFacing;
       current.deviceId = cameraDeviceId(current);
+      if (current.deviceId) preferredCameraIds[actualFacing] = current.deviceId;
       return true;
     } catch (error) {
       if (camera === current) releaseStream(current);
@@ -260,78 +273,18 @@
     }
   }
 
-  async function rearCameras(current) {
-    let devices = [];
-    try { devices = await navigator.mediaDevices.enumerateDevices?.() || []; }
-    catch (error) { /* Some browsers do not expose additional camera choices. */ }
-    if (!cameraIsCurrent(current)) return [];
-    const rear = [];
-    for (const device of devices) {
-      if (device.kind !== 'videoinput' || !device.deviceId || rear.some(item => item.id === device.deviceId)) continue;
-      const capabilities = trackCapabilities(device);
-      if (cameraDirection({}, capabilities, device.label) !== 'rear') continue;
-      rear.push({id:device.deviceId, torch:supportsTorch(capabilities)});
-    }
-    // Keep the active rear camera available as a return choice even if its label was omitted.
-    if (current.deviceId && currentDirection(current) === 'rear' && !rear.some(device => device.id === current.deviceId)) {
-      rear.push({id:current.deviceId, torch:supportsTorch(current.capabilities)});
-    }
-    return rear.sort((first, second) => Number(second.torch) - Number(first.torch));
-  }
-
   async function openInitialCamera(current) {
-    const requestZoom = navigator.mediaDevices.getSupportedConstraints?.().zoom === true;
     try {
-      if (!await openStream(current, {...baseVideoConstraints,...(requestZoom ? {zoom:true} : {})})) return false;
+      return await openStream(current, cameraConstraints('environment'), 'environment');
     } catch (error) {
-      if (!requestZoom || !cameraIsCurrent(current)) throw error;
-      let basePermissionGranted = false;
-      if (error.name === 'NotAllowedError') {
-        try { basePermissionGranted = (await navigator.permissions?.query({name:'camera'}))?.state === 'granted'; }
-        catch (permissionError) { /* Keep the browser's camera permission decision. */ }
-      }
-      if (!cameraIsCurrent(current) || (!basePermissionGranted && !['TypeError', 'OverconstrainedError'].includes(error.name))) throw error;
-      if (!await openStream(current, baseVideoConstraints)) return false;
+      if (!cameraIsCurrent(current) || !preferredCameraIds.environment ||
+          !['NotFoundError', 'OverconstrainedError'].includes(error.name)) throw error;
+      preferredCameraIds.environment = '';
+      return openStream(current, cameraConstraints('environment'), 'environment');
     }
-    current.rearCameras = await rearCameras(current);
-    if (!cameraIsCurrent(current)) return false;
-    if (supportsTorch(current.capabilities) && currentDirection(current) !== 'front') return true;
-
-    const original = restoreConstraints(current);
-    const originalDevice = current.deviceId;
-    const originalFront = currentDirection(current) === 'front';
-    const candidates = current.rearCameras.filter(device => device.id !== originalDevice);
-    const attempts = candidates.filter(device => device.torch).map(device => ({deviceId:{exact:device.id}}));
-    // A zoom permission request can lead the browser to choose a different rear lens.
-    const supported = navigator.mediaDevices.getSupportedConstraints?.() || {};
-    if ((current.videoConstraints.zoom === true && (currentDirection(current) === 'rear' || candidates.length || supported.torch)) ||
-        (originalFront && (candidates.length || supported.torch)) ||
-        (!currentDirection(current) && supported.facingMode && supported.torch)) attempts.push({facingMode:{exact:'environment'}});
-    attempts.push(...candidates.filter(device => !device.torch).map(device => ({deviceId:{exact:device.id}})));
-    if (!attempts.length) return true;
-
-    dialogStatus.textContent = 'Checking rear cameras for flashlight support...';
-    const tried = new Set([originalDevice]);
-    let fallbackRear = null;
-    for (const alternative of attempts) {
-      if (!cameraIsCurrent(current)) return false;
-      if (alternative.deviceId && tried.has(alternative.deviceId.exact)) continue;
-      try {
-        if (!await openStream(current, {...baseVideoConstraints,...alternative})) return false;
-        tried.add(current.deviceId);
-        if (currentDirection(current) === 'front') continue;
-        if (supportsTorch(current.capabilities)) return true;
-        if (!fallbackRear && currentDirection(current) === 'rear') fallbackRear = restoreConstraints(current);
-      } catch (error) {
-        if (!cameraIsCurrent(current)) return false;
-        if (['NotAllowedError', 'SecurityError'].includes(error.name)) break;
-      }
-    }
-    // Preserve the original camera and its zoom capability if the alternatives do not improve torch support.
-    return openStream(current, originalFront && fallbackRear ? fallbackRear : original);
   }
 
-  function configureCamera(current) {
+  async function configureCamera(current) {
     const track = current.track;
     const capabilities = current.capabilities;
     const settings = trackSettings(track);
@@ -351,9 +304,14 @@
     let appliedConstraints = {};
     try { appliedConstraints = track.getConstraints?.() || {}; } catch (error) { /* Keep the requested video constraints. */ }
     const {zoom, torch: previousTorch, advanced, ...constraints} = {...current.videoConstraints,...appliedConstraints};
-    current.baseConstraints = constraints;
-    if (current.deviceId && currentDirection(current) === 'rear' && !current.rearCameras.some(device => device.id === current.deviceId)) {
-      current.rearCameras.push({id:current.deviceId, torch:current.torchAvailable});
+    current.baseConstraints = {...constraints, ...(current.deviceId ? {deviceId:{exact:current.deviceId}} : {})};
+    if (current.hardwareZoom) {
+      const nominal = clampZoom(1, current.hardwareZoom);
+      if (Math.abs(current.appliedZoom - nominal) > current.hardwareZoom.step / 2) {
+        const actual = await applyHardwareZoom(current, nominal);
+        if (!cameraIsCurrent(current) || current.track !== track) return;
+        if (actual !== null) current.zoom = current.appliedZoom = actual;
+      }
     }
     track.addEventListener?.('ended', () => {
       if (camera === current && current.track === track) closeCamera('Camera disconnected. Unconfirmed photographs were discarded.');
@@ -454,24 +412,6 @@
     useDigitalZoom(current, current.zoom, current.appliedZoom);
   }
 
-  async function retryTorchWithoutZoomPermission(current) {
-    if (!current.videoConstraints.zoom || current.torchPlainRetried) return false;
-    current.torchPlainRetried = true;
-    const magnification = current.hardwareZoom ? current.zoom : current.digitalZoom * (current.appliedZoom || 1);
-    const {zoom, ...standardRear} = restoreConstraints(current);
-    const switched = await replaceCamera(current, standardRear, 'Retrying the flashlight with standard rear-camera settings...');
-    if (!cameraIsCurrent(current) || !current.ready) return false;
-    current.torchOn = true;
-    current.torchChanging = true;
-    current.torchAttempted = true;
-    if (!switched || !current.torchCanTry) return false;
-    const actual = trackSettings(current.track).zoom || 1;
-    current.appliedZoom = actual;
-    useDigitalZoom(current, magnification, actual);
-    updateCameraControls();
-    return requestTorch(current, true);
-  }
-
   async function applyCameraControls(current) {
     if (current.controlPending || !current.track) return;
     current.controlPending = true;
@@ -508,10 +448,6 @@
             verified = await requestTorch(current, torchOn);
             if (!cameraIsCurrent(current)) return;
           }
-          if (!verified && torchOn) {
-            verified = await retryTorchWithoutZoomPermission(current);
-            if (!cameraIsCurrent(current) || !current.ready) return;
-          }
           current.torchChanging = false;
           current.torchAttempted = true;
           current.appliedTorch = verified ? torchOn : null;
@@ -523,7 +459,7 @@
             useDigitalZoom(current, current.zoom, reportedZoom);
           }
           if (!verified) dialogStatus.textContent = torchOn
-            ? 'Camera did not confirm the flashlight. Tap again to switch it off, then retry or switch rear cameras.'
+            ? 'Camera did not confirm the flashlight. Tap again to switch it off, then retry.'
             : 'Camera did not confirm the flashlight is off. Retry or close the camera to release it.';
           else if (current.torchResolutionReduced) dialogStatus.textContent = 'Camera resolution changed. Check photograph detail before adding it.';
           else if (current.hardwareZoom) dialogStatus.textContent = 'Pinch to zoom. Tap the shutter to take a photograph.';
@@ -563,25 +499,26 @@
     return applyCameraControls(camera);
   });
 
-  async function replaceCamera(current, constraints, message) {
+  async function replaceCamera(current, facing) {
     const original = restoreConstraints(current);
+    const originalFacing = current.facing;
     current.ready = false;
     current.switching = true;
     touches.clear();
     pinch = null;
-    dialogStatus.textContent = message;
+    dialogStatus.textContent = 'Switching camera...';
     updateCameraControls();
     try {
-      if (await openStream(current, constraints)) {
-        configureCamera(current);
-        return true;
+      if (await openStream(current, cameraConstraints(facing, true), facing, true)) {
+        await configureCamera(current);
+        return cameraIsCurrent(current) && current.ready;
       }
     } catch (error) {
       if (!cameraIsCurrent(current)) return false;
       try {
-        if (await openStream(current, original)) {
-          configureCamera(current);
-          dialogStatus.textContent = 'Unable to switch cameras. Previous camera restored.';
+        if (await openStream(current, original, originalFacing, true)) {
+          await configureCamera(current);
+          if (cameraIsCurrent(current)) dialogStatus.textContent = 'Unable to switch cameras. Previous camera restored.';
         }
       } catch (restoreError) {
         if (cameraIsCurrent(current)) {
@@ -598,15 +535,10 @@
     return false;
   }
 
-  switchRear.addEventListener('click', async () => {
+  flipCamera.addEventListener('click', async () => {
     const current = camera;
     if (!current?.ready || current.capturing || current.controlPending || current.switching) return;
-    const index = current.rearCameras.findIndex(device => device.id === current.deviceId);
-    const next = current.rearCameras[(index + 1) % current.rearCameras.length];
-    if (!next || next.id === current.deviceId) return;
-    if (await replaceCamera(current, {...baseVideoConstraints,deviceId:{exact:next.id}}, 'Switching rear camera...')) {
-      current.torchPlainRetried = false;
-    }
+    await replaceCamera(current, current.facing === 'user' ? 'environment' : 'user');
   });
   function touchDistance() {
     const [first, second] = touches.values();
@@ -652,15 +584,14 @@
       return;
     }
     const current = {stream:null, track:null, ready:false, staged:[], capturing:false, controlPending:false,
-      switching:false, rearCameras:[], capabilities:{}, zoom:1, digitalZoom:1, appliedZoom:1, hardwareZoom:null,
-      torchAvailable:false, torchCanTry:false, torchOn:false, appliedTorch:null, torchPending:false, torchChanging:false, torchAttempted:false,
-      torchPlainRetried:false};
+      switching:false, facing:'environment', capabilities:{}, zoom:1, digitalZoom:1, appliedZoom:1, hardwareZoom:null,
+      torchAvailable:false, torchCanTry:false, torchOn:false, appliedTorch:null, torchPending:false, torchChanging:false, torchAttempted:false};
     camera = current;
     dialogStatus.textContent = 'Opening camera...';
     updateCameraControls();
     try {
       dialog.showModal();
-      if (await openInitialCamera(current)) configureCamera(current);
+      if (await openInitialCamera(current)) await configureCamera(current);
     } catch (error) {
       if (camera === current) closeCamera('Unable to open camera. Check camera permission and close other camera apps.');
     }
