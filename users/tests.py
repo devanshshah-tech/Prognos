@@ -952,6 +952,10 @@ class ClinicalWorkflowTests(TestCase):
         self.client.force_login(self.assistant)
         response = self.client.get(reverse('submit_patient_details'))
         self.assertContains(response, 'camera.js')
+        self.assertContains(response, 'id="camera-dialog"')
+        self.assertContains(response, 'id="confirm-photos"')
+        self.assertContains(response, 'id="camera-torch"')
+        self.assertContains(response, 'id="camera-zoom-in"')
         self.assertNotContains(response, 'type="file"')
         self.assertContains(response, 'name="submission_id"')
 

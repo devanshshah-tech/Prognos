@@ -7,16 +7,24 @@ const source = fs.readFileSync('static/users/camera.js', 'utf8');
 
 function browser(uploadsEnabled = true) {
   class Element {
-    constructor() { this.listeners = {}; this.children = []; this.disabled = false; this.textContent = ''; this.dataset = {}; }
+    constructor() { this.listeners = {}; this.children = []; this.disabled = false; this.textContent = ''; this.dataset = {}; this.style = {}; this.attributes = {}; }
     addEventListener(name, listener) { this.listeners[name] = listener; }
-    emit(name) { return this.listeners[name]({preventDefault() {}}); }
+    emit(name, event = {}) { return this.listeners[name]?.({preventDefault() {}, ...event}); }
     scrollIntoView() { this.scrolled = true; }
     focus() { this.focused = true; }
-    append(...children) { this.children.push(...children); }
-    remove() { this.removed = true; }
+    append(...children) { children.forEach(child => {child.parent = this;}); this.children.push(...children); }
+    remove() { this.removed = true; if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this); }
+    replaceChildren() { this.children = []; }
+    setAttribute(name, value) { this.attributes[name] = value; }
+    removeAttribute(name) { delete this.attributes[name]; delete this[name]; }
+    showModal() { this.open = true; }
+    close() { this.open = false; }
+    getBoundingClientRect() { return {width:400, height:600}; }
   }
   const ids = Object.fromEntries(['patient-form', 'camera-preview', 'start-camera', 'capture-photo', 'stop-camera',
-    'camera-status', 'submit-status', 'submit-button', 'photo-previews', 'id_consent_confirmed'].map(id => [id, new Element()]));
+    'camera-status', 'submit-status', 'submit-button', 'photo-previews', 'id_consent_confirmed', 'camera-dialog',
+    'camera-stage', 'camera-frame', 'camera-dialog-status', 'camera-session-count', 'camera-staged', 'confirm-photos',
+    'camera-torch', 'camera-zoom-out', 'camera-zoom-in', 'camera-zoom-value'].map(id => [id, new Element()]));
   ids['patient-form'].action = 'https://clinic.example.test/submit-patient-details/';
   ids['patient-form'].dataset = {uploadsEnabled: String(uploadsEnabled)};
   ids['patient-form'].reportValidity = () => true;
@@ -24,14 +32,20 @@ function browser(uploadsEnabled = true) {
   ids['camera-preview'].videoHeight = 3072;
   ids['camera-preview'].play = async () => {};
   ids['id_consent_confirmed'].checked = true;
-  const state = {cameraCalls: 0, stops: 0, urls: [], revoked: [], submissions: [], canvases: [], navigations: []};
+  const state = {cameraCalls:0, stops:0, urls:[], revoked:[], submissions:[], canvases:[], frames:[], navigations:[],
+    capabilities:{}, settings:{zoom:1, torch:false}, controls:[], requests:[], supportedConstraints:{}};
   const document = new Element();
   document.getElementById = id => ids[id];
   document.createElement = name => {
     const element = new Element();
     if (name === 'canvas') {
-      element.getContext = () => ({drawImage() {}});
-      element.toBlob = callback => callback(new Blob(['synthetic-camera-data'], {type:'image/jpeg'}));
+      element.getContext = () => ({drawImage(...args) {element.drawArgs = args.slice(1);}});
+      element.toBlob = callback => {
+        state.frames.push({width:element.width, height:element.height, drawArgs:element.drawArgs});
+        const blob = new Blob(['synthetic-camera-data'], {type:'image/jpeg'});
+        if (state.deferCapture) state.finishCapture = () => callback(blob);
+        else callback(blob);
+      };
       state.canvases.push(element);
     }
     return element;
@@ -39,8 +53,15 @@ function browser(uploadsEnabled = true) {
   const window = new Element();
   window.isSecureContext = true;
   window.location = {assign: url => state.navigations.push(url)};
-  const navigator = {mediaDevices: {getUserMedia: async () => {
-    state.cameraCalls++; return {getTracks: () => [{stop: () => state.stops++}]};
+  const track = {stop: () => state.stops++, getCapabilities: () => state.capabilities,
+    getSettings: () => state.settings, getConstraints: () => ({}),
+    applyConstraints: async constraints => {
+      state.controls.push(constraints);
+      for (const setting of constraints.advanced) Object.assign(state.settings, setting);
+    }};
+  const stream = {getTracks: () => [track], getVideoTracks: () => [track]};
+  const navigator = {mediaDevices: {getSupportedConstraints: () => state.supportedConstraints, getUserMedia: async request => {
+    state.cameraCalls++; state.requests.push(request); return stream;
   }}};
   class MemoryURL extends URL {
     static createObjectURL() { const url = `blob:${state.urls.length}`; state.urls.push(url); return url; }
@@ -55,7 +76,13 @@ function browser(uploadsEnabled = true) {
     setTimeout, clearTimeout, TypeError,
     fetch: async (url, options) => {state.submissions.push(options); if (state.fetchError) throw state.fetchError; return state.response;}};
   vm.runInNewContext(source, context);
-  return {ids, state, window, document, navigator};
+  return {ids, state, window, document, navigator, stream};
+}
+
+async function captureAndConfirm(b, count = 1) {
+  await b.ids['start-camera'].emit('click');
+  for (let index = 0; index < count; index++) await b.ids['capture-photo'].emit('click');
+  b.ids['confirm-photos'].emit('click');
 }
 
 test('workspace capture accepts confirmation only under the same workspace', async () => {
@@ -63,8 +90,7 @@ test('workspace capture accepts confirmation only under the same workspace', asy
   const workspace = '/workspaces/11111111-1111-4111-8111-111111111111';
   const confirmation = workspace + confirmationPath;
   b.ids['patient-form'].action = 'https://clinic.example.test' + workspace + '/submit-patient-details/';
-  await b.ids['start-camera'].emit('click');
-  await b.ids['capture-photo'].emit('click');
+  await captureAndConfirm(b);
   b.state.response = {status: 201, ok: true, json: async () => ({redirect_url: confirmationPath})};
   await b.ids['patient-form'].emit('submit');
   assert.deepEqual(b.state.navigations, []);
@@ -86,12 +112,176 @@ test('camera requires patient consent and secure context', async () => {
   assert.match(b.ids['camera-status'].textContent, /HTTPS/);
 });
 
-test('capture resizes in memory, submits JPEG blobs and stops camera', async () => {
+test('the tick adds only confirmed photographs to the upload queue', async () => {
   const b = browser();
   await b.ids['start-camera'].emit('click');
+  assert.equal(b.ids['camera-dialog'].open, true);
   await b.ids['capture-photo'].emit('click');
-  assert.equal(b.state.canvases[0].width, 2048);
-  assert.equal(b.state.canvases[0].height, 1536);
+  await b.ids['capture-photo'].emit('click');
+  assert.equal(b.ids['camera-staged'].children.length, 2);
+  assert.equal(b.ids['photo-previews'].children.length, 0);
+  await b.ids['patient-form'].emit('submit');
+  assert.equal(b.state.submissions.length, 0);
+  b.ids['camera-staged'].children[0].children[1].emit('click');
+  assert.deepEqual(b.state.revoked, ['blob:0']);
+  b.ids['confirm-photos'].emit('click');
+  assert.equal(b.ids['camera-dialog'].open, false);
+  assert.equal(b.ids['camera-staged'].children.length, 0);
+  assert.equal(b.ids['photo-previews'].children.length, 1);
+  assert.equal(b.state.stops, 1);
+  assert.equal(b.ids['camera-preview'].srcObject, null);
+  await b.ids['patient-form'].emit('submit');
+  assert.equal(b.state.submissions[0].body.fields.length, 1);
+  assert.deepEqual(b.state.revoked, ['blob:0','blob:1']);
+  assert.equal(b.ids['photo-previews'].children.length, 0);
+});
+
+test('cancel and withdrawn consent erase unconfirmed and queued photos', async () => {
+  const b = browser();
+  await captureAndConfirm(b);
+  await b.ids['start-camera'].emit('click');
+  await b.ids['capture-photo'].emit('click');
+  b.ids['stop-camera'].emit('click');
+  assert.deepEqual(b.state.revoked, ['blob:1']);
+  assert.equal(b.ids['photo-previews'].children.length, 1);
+  await b.ids['start-camera'].emit('click');
+  await b.ids['capture-photo'].emit('click');
+  b.ids.id_consent_confirmed.checked = false;
+  b.ids.id_consent_confirmed.emit('change');
+  assert.deepEqual(b.state.revoked, ['blob:1','blob:2','blob:0']);
+  assert.equal(b.ids['camera-staged'].children.length, 0);
+  assert.equal(b.ids['photo-previews'].children.length, 0);
+  assert.equal(b.state.stops, 3);
+  await b.ids['patient-form'].emit('submit');
+  assert.equal(b.state.submissions.length, 0);
+});
+
+test('closing the camera while permission is pending stops any late stream', async () => {
+  const b = browser();
+  let finishPermission;
+  b.navigator.mediaDevices.getUserMedia = () => new Promise(resolve => {finishPermission = resolve;});
+  const opening = b.ids['start-camera'].emit('click');
+  b.ids['stop-camera'].emit('click');
+  finishPermission(b.stream);
+  await opening;
+  assert.equal(b.state.stops, 1);
+  assert.equal(b.ids['camera-preview'].srcObject, null);
+  assert.equal(b.ids['camera-dialog'].open, false);
+  assert.equal(b.ids['capture-photo'].disabled, true);
+});
+
+test('backgrounding during image encoding discards a late photograph and clears the canvas', async () => {
+  const b = browser();
+  b.state.deferCapture = true;
+  await b.ids['start-camera'].emit('click');
+  const taking = b.ids['capture-photo'].emit('click');
+  b.document.hidden = true;
+  b.document.emit('visibilitychange');
+  assert.equal(b.state.canvases[0].width, 0);
+  b.state.finishCapture();
+  await taking;
+  assert.equal(b.state.urls.length, 0);
+  assert.equal(b.state.stops, 1);
+  assert.equal(b.ids['camera-staged'].children.length, 0);
+});
+
+function pinchToDouble(b) {
+  const frame = b.ids['camera-frame'];
+  frame.emit('pointerdown', {pointerType:'touch', pointerId:1, clientX:0, clientY:0});
+  frame.emit('pointerdown', {pointerType:'touch', pointerId:2, clientX:100, clientY:0});
+  frame.emit('pointermove', {pointerType:'touch', pointerId:2, clientX:200, clientY:0});
+  frame.emit('pointerup', {pointerId:2});
+  frame.emit('pointerup', {pointerId:1});
+}
+
+test('pinch zoom uses a matching digital crop when hardware zoom is unavailable', async () => {
+  const b = browser();
+  await b.ids['start-camera'].emit('click');
+  assert.equal(b.ids['camera-torch'].disabled, true);
+  pinchToDouble(b);
+  assert.match(b.ids['camera-zoom-value'].textContent, /2.*digital/);
+  assert.equal(b.ids['camera-preview'].style.transform, 'scale(2)');
+  await b.ids['capture-photo'].emit('click');
+  assert.deepEqual(b.state.frames[0].drawArgs, [1024,768,2048,1536,0,0,2048,1536]);
+  b.ids['confirm-photos'].emit('click');
+  assert.equal(b.ids['camera-preview'].style.transform, 'scale(1)');
+});
+
+test('camera zoom and flashlight use supported hardware constraints together', async () => {
+  const b = browser();
+  b.state.supportedConstraints = {zoom:true};
+  b.state.capabilities = {zoom:{min:1,max:4,step:0.1}, torch:true};
+  await b.ids['start-camera'].emit('click');
+  assert.equal(b.state.requests[0].video.zoom, true);
+  assert.equal(b.ids['camera-torch'].disabled, false);
+  pinchToDouble(b);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(b.state.settings.zoom, 2);
+  b.ids['camera-torch'].emit('click');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(b.state.settings.torch, true);
+  assert.equal(b.state.settings.zoom, 2);
+  assert.equal(b.ids['camera-torch'].attributes['aria-pressed'], 'true');
+  await b.ids['capture-photo'].emit('click');
+  assert.deepEqual(b.state.frames[0].drawArgs, [0,0,4096,3072,0,0,2048,1536]);
+  b.ids['camera-torch'].emit('click');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(b.state.settings.torch, false);
+  assert.equal(b.ids['camera-torch'].attributes['aria-pressed'], 'false');
+  b.ids['confirm-photos'].emit('click');
+  assert.equal(b.state.stops, 1);
+  assert.equal(b.ids['camera-torch'].attributes['aria-pressed'], 'false');
+});
+
+test('denied camera zoom permission can fall back to an already authorized camera', async () => {
+  const b = browser();
+  b.state.supportedConstraints = {zoom:true};
+  b.navigator.permissions = {query: async () => ({state:'granted'})};
+  const original = b.navigator.mediaDevices.getUserMedia;
+  b.navigator.mediaDevices.getUserMedia = async request => {
+    if (request.video.zoom) throw Object.assign(new Error('PTZ denied'), {name:'NotAllowedError'});
+    return original(request);
+  };
+  await b.ids['start-camera'].emit('click');
+  assert.equal(b.ids['capture-photo'].disabled, false);
+  assert.match(b.ids['camera-zoom-value'].textContent, /digital/);
+  assert.equal(b.state.requests[0].video.zoom, undefined);
+});
+
+test('failed hardware zoom falls back to digital zoom and allows a capture', async () => {
+  const b = browser();
+  b.state.capabilities = {zoom:{min:1,max:4,step:0.1}};
+  b.stream.getVideoTracks()[0].applyConstraints = async () => {throw new Error('unsupported');};
+  await b.ids['start-camera'].emit('click');
+  pinchToDouble(b);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(b.ids['camera-zoom-value'].textContent, /2.*digital/);
+  assert.equal(b.ids['capture-photo'].disabled, false);
+  await b.ids['capture-photo'].emit('click');
+  assert.deepEqual(b.state.frames[0].drawArgs, [1024,768,2048,1536,0,0,2048,1536]);
+});
+
+test('the ten-photo limit covers both the confirmed queue and the current camera session', async () => {
+  const b = browser();
+  await captureAndConfirm(b, 9);
+  await b.ids['start-camera'].emit('click');
+  await b.ids['capture-photo'].emit('click');
+  await b.ids['capture-photo'].emit('click');
+  assert.equal(b.ids['camera-staged'].children.length, 1);
+  assert.match(b.ids['camera-dialog-status'].textContent, /10 photographs/);
+  b.ids['confirm-photos'].emit('click');
+  assert.equal(b.ids['photo-previews'].children.length, 10);
+  await b.ids['start-camera'].emit('click');
+  assert.match(b.ids['camera-status'].textContent, /Remove a photo/);
+  assert.equal(b.state.cameraCalls, 2);
+  assert.equal(b.ids['camera-status'].focused, true);
+});
+
+test('capture resizes in memory, submits JPEG blobs and stops camera', async () => {
+  const b = browser();
+  await captureAndConfirm(b);
+  assert.equal(b.state.frames[0].width, 2048);
+  assert.equal(b.state.frames[0].height, 1536);
   await b.ids['patient-form'].emit('submit');
   assert.equal(b.state.submissions.length, 1);
   const [field, blob, filename] = b.state.submissions[0].body.fields[0];
@@ -105,8 +295,7 @@ test('capture resizes in memory, submits JPEG blobs and stops camera', async () 
 
 test('remove prevents submitting deleted capture and revokes its preview', async () => {
   const b = browser();
-  await b.ids['start-camera'].emit('click');
-  await b.ids['capture-photo'].emit('click');
+  await captureAndConfirm(b);
   b.ids['photo-previews'].children[0].children[1].emit('click');
   await b.ids['patient-form'].emit('submit');
   assert.equal(b.state.submissions.length, 0);
@@ -117,20 +306,18 @@ test('remove prevents submitting deleted capture and revokes its preview', async
 
 test('photo count follows removal from four to one and the next capture', async () => {
   const b = browser();
-  await b.ids['start-camera'].emit('click');
-  for (let i = 0; i < 4; i++) await b.ids['capture-photo'].emit('click');
+  await captureAndConfirm(b, 4);
   assert.equal(b.ids['camera-status'].textContent, '4 photographs ready.');
-  for (let i = 0; i < 3; i++) b.ids['photo-previews'].children[i].children[1].emit('click');
+  for (let i = 0; i < 3; i++) b.ids['photo-previews'].children[0].children[1].emit('click');
   assert.equal(b.ids['camera-status'].textContent, '1 photograph ready.');
-  await b.ids['capture-photo'].emit('click');
+  await captureAndConfirm(b);
   assert.equal(b.ids['camera-status'].textContent, '2 photographs ready.');
 });
 
 test('failed save preserves capture for safe retry and restores controls', async () => {
   const b = browser();
   b.state.response = {redirected:false, status:503};
-  await b.ids['start-camera'].emit('click');
-  await b.ids['capture-photo'].emit('click');
+  await captureAndConfirm(b);
   await b.ids['patient-form'].emit('submit');
   assert.equal(b.ids['submit-button'].disabled, false);
   assert.equal(b.state.revoked.length, 0);
@@ -143,8 +330,7 @@ test('failed save preserves capture for safe retry and restores controls', async
 test('login redirect is not treated as successful save', async () => {
   const b = browser();
   b.state.response = {redirected:true, url:'https://clinic.example.test/accounts/google/login/'};
-  await b.ids['start-camera'].emit('click');
-  await b.ids['capture-photo'].emit('click');
+  await captureAndConfirm(b);
   await b.ids['patient-form'].emit('submit');
   assert.equal(b.state.navigations.length, 0);
   assert.equal(b.state.revoked.length, 0);
@@ -154,8 +340,7 @@ test('login redirect is not treated as successful save', async () => {
 test('JSON save opens a persistent private confirmation page', async () => {
   const b = browser();
   b.state.response = {status:201, json:async () => ({redirect_url:confirmationPath})};
-  await b.ids['start-camera'].emit('click');
-  await b.ids['capture-photo'].emit('click');
+  await captureAndConfirm(b);
   await b.ids['patient-form'].emit('submit');
   assert.equal(b.state.submissions[0].headers.Accept, 'application/json');
   assert.deepEqual(b.state.navigations, [confirmationPath]);
@@ -164,19 +349,22 @@ test('JSON save opens a persistent private confirmation page', async () => {
 
 test('backgrounding stops camera, leaving the page clears in-memory previews', async () => {
   const b = browser();
+  await captureAndConfirm(b);
   await b.ids['start-camera'].emit('click');
   await b.ids['capture-photo'].emit('click');
   b.document.hidden = true;
   b.document.emit('visibilitychange');
-  assert.equal(b.state.stops, 1);
-  b.window.emit('pagehide');
+  assert.equal(b.state.stops, 2);
   assert.equal(b.state.revoked.length, 1);
+  assert.equal(b.ids['photo-previews'].children.length, 1);
+  b.window.emit('pagehide');
+  assert.equal(b.state.revoked.length, 2);
+  assert.equal(b.ids['photo-previews'].children.length, 0);
 });
 
 test('preview allows camera capture but never sends an upload', async () => {
   const b = browser(false);
-  await b.ids['start-camera'].emit('click');
-  await b.ids['capture-photo'].emit('click');
+  await captureAndConfirm(b);
   assert.equal(b.state.cameraCalls, 1);
   assert.equal(b.ids['submit-button'].disabled, true);
   await b.ids['patient-form'].emit('submit');
@@ -192,8 +380,7 @@ test('network errors and malformed responses retain photos and expose only plain
     {status:500, redirected:false},
   ]) {
     const b = browser(); b.state.response = response;
-    await b.ids['start-camera'].emit('click');
-    await b.ids['capture-photo'].emit('click');
+    await captureAndConfirm(b);
     await b.ids['patient-form'].emit('submit');
     assert.match(b.ids['submit-status'].textContent, /Keep this page open and try again/);
     assert.doesNotMatch(b.ids['submit-status'].textContent, /parser|technical/);
@@ -209,8 +396,7 @@ test('network errors and malformed responses retain photos and expose only plain
 test('lost connection gives plain retry guidance without discarding captures', async () => {
   const b = browser();
   b.state.fetchError = new TypeError('technical fetch failure');
-  await b.ids['start-camera'].emit('click');
-  await b.ids['capture-photo'].emit('click');
+  await captureAndConfirm(b);
   await b.ids['patient-form'].emit('submit');
   assert.match(b.ids['submit-status'].textContent, /Your photos are still here/);
   assert.doesNotMatch(b.ids['submit-status'].textContent, /technical/);

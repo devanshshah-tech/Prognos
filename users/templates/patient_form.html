@@ -25,15 +25,37 @@
       {{ form.as_p }}
     {% endif %}
     <fieldset><legend>Clinical photographs</legend>
-      <p>Captures stay in memory until submission. Up to 10 photos per visit. Keep the area in focus and use consistent lighting and angles for follow-up.</p>
+      <p>Up to 10 photos per visit. Open the camera, take photographs and tap the tick to add them to the upload queue. Use consistent lighting and angles. PROGNOS keeps captures in this page's memory until saved or discarded.</p>
       <div class="actions">
         <button type="button" id="start-camera">Open camera</button>
-        <button type="button" id="capture-photo" disabled>Take photograph</button>
-        <button type="button" id="stop-camera" class="secondary" disabled>Close camera</button>
       </div>
-      <video id="camera-preview" autoplay muted playsinline hidden></video>
       <p id="camera-status" role="status" aria-live="polite" tabindex="-1"></p>
       <div id="photo-previews" class="gallery"></div>
+      <dialog id="camera-dialog" class="capture-dialog" aria-label="Clinical camera">
+        <div class="camera-toolbar">
+          <button type="button" id="stop-camera" aria-label="Cancel camera and discard unconfirmed photos">&#x2715;</button>
+          <span id="camera-session-count" role="status" aria-live="polite">0 photos taken</span>
+          <button type="button" id="camera-torch" aria-pressed="false" disabled>Flashlight</button>
+        </div>
+        <div class="camera-stage" id="camera-stage">
+          <div class="camera-frame" id="camera-frame">
+            <video id="camera-preview" autoplay muted playsinline></video>
+          </div>
+        </div>
+        <div class="camera-controls">
+          <div class="camera-zoom" aria-label="Camera zoom">
+            <button type="button" id="camera-zoom-out" aria-label="Zoom out" disabled>&minus;</button>
+            <output id="camera-zoom-value">1&times;</output>
+            <button type="button" id="camera-zoom-in" aria-label="Zoom in" disabled>+</button>
+          </div>
+          <p id="camera-dialog-status" role="status" aria-live="polite" tabindex="-1">Opening camera...</p>
+          <div id="camera-staged" class="camera-staged" aria-label="Unconfirmed captures"></div>
+          <div class="camera-capture-actions">
+            <button type="button" id="capture-photo" class="camera-shutter" aria-label="Take photograph" disabled><span aria-hidden="true"></span></button>
+            <button type="button" id="confirm-photos" class="camera-confirm" disabled><span aria-hidden="true">&#x2713;</span> Add photos</button>
+          </div>
+        </div>
+      </dialog>
     </fieldset>
     <p id="submit-status" role="alert" aria-live="assertive" tabindex="-1"></p>
     <div class="actions"><button id="submit-button"{% if not uploads_enabled %} disabled{% endif %}>Save patient visit</button>{% if not form.assignment and not form.treating_doctor %}<a href="{{ home_url }}">Back</a>{% endif %}</div>
