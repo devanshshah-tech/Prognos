@@ -14,6 +14,7 @@
   const confirm = document.getElementById('confirm-photos');
   const torch = document.getElementById('camera-torch');
   const photoFlash = document.getElementById('camera-photo-flash');
+  const androidLightHelp = document.getElementById('camera-android-light-help');
   const flipCamera = document.getElementById('camera-flip');
   const zoomOut = document.getElementById('camera-zoom-out');
   const zoomIn = document.getElementById('camera-zoom-in');
@@ -23,6 +24,7 @@
   const submitStatus = document.getElementById('submit-status');
   const submit = document.getElementById('submit-button');
   const previews = document.getElementById('photo-previews');
+  const isAndroid = navigator.userAgentData?.platform === 'Android' || /Android/i.test(navigator.userAgent || '');
   const uploadsEnabled = form.dataset?.uploadsEnabled !== 'false';
   const retryMessage = "We couldn't confirm that the visit and photos were saved. Keep this page open and try again. Your photos are still here.";
   function showSaveStatus(message, state = 'error') {
@@ -165,6 +167,7 @@
     photoFlash.disabled = !flashAvailable || camera.capturing || camera.controlPending;
     photoFlash.setAttribute('aria-pressed', String(!!camera?.photoFlashEnabled));
     photoFlash.textContent = camera?.photoFlashEnabled ? 'Flash on capture: on' : 'Flash on capture: off';
+    if (androidLightHelp) androidLightHelp.hidden = !(isAndroid && ready && camera.facing === 'environment');
     const flipLabel = camera?.facing === 'user' ? 'Switch to rear camera' : 'Switch to front camera';
     flipCamera.setAttribute('aria-label', flipLabel);
     flipCamera.setAttribute('title', flipLabel);

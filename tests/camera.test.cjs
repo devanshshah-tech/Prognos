@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const confirmationPath = '/submit-patient-details/saved/11111111-1111-4111-8111-111111111111/';
 const source = fs.readFileSync('static/users/camera.js', 'utf8');
 
-function browser(uploadsEnabled = true) {
+function browser(uploadsEnabled = true, userAgent = '') {
   class Element {
     constructor() { this.listeners = {}; this.children = []; this.disabled = false; this.textContent = ''; this.dataset = {}; this.style = {}; this.attributes = {}; }
     addEventListener(name, listener) { this.listeners[name] = listener; }
@@ -24,7 +24,7 @@ function browser(uploadsEnabled = true) {
   const ids = Object.fromEntries(['patient-form', 'camera-preview', 'start-camera', 'capture-photo', 'stop-camera',
     'camera-status', 'submit-status', 'submit-button', 'photo-previews', 'id_consent_confirmed', 'camera-dialog',
     'camera-stage', 'camera-frame', 'camera-dialog-status', 'camera-session-count', 'camera-staged', 'confirm-photos',
-    'camera-torch', 'camera-photo-flash', 'camera-zoom-out', 'camera-zoom-in', 'camera-zoom-value', 'camera-flip'].map(id => [id, new Element()]));
+    'camera-torch', 'camera-photo-flash', 'camera-android-light-help', 'camera-zoom-out', 'camera-zoom-in', 'camera-zoom-value', 'camera-flip'].map(id => [id, new Element()]));
   ids['patient-form'].action = 'https://clinic.example.test/submit-patient-details/';
   ids['patient-form'].dataset = {uploadsEnabled: String(uploadsEnabled)};
   ids['patient-form'].reportValidity = () => true;
@@ -61,7 +61,7 @@ function browser(uploadsEnabled = true) {
       if (constraints.torch !== undefined) state.settings.torch = typeof constraints.torch === 'object' ? constraints.torch.exact : constraints.torch;
     }};
   const stream = {getTracks: () => [track], getVideoTracks: () => [track]};
-  const navigator = {mediaDevices: {getSupportedConstraints: () => state.supportedConstraints, getUserMedia: async request => {
+  const navigator = {userAgent, mediaDevices: {getSupportedConstraints: () => state.supportedConstraints, getUserMedia: async request => {
     state.cameraCalls++; state.requests.push(request); return stream;
   }}};
   class MemoryURL extends URL {
@@ -793,6 +793,40 @@ test('a late decoded still image is released after camera cancellation', async (
   assert.equal(b.state.urls.length, 0);
   assert.equal(b.state.frames.length, 0);
   assert.equal(b.state.stops, 1);
+});
+
+test('Android Quick Settings guidance appears when rear torch support is missing', async () => {
+  const b = browser(true, 'Mozilla/5.0 (Linux; Android 15) Chrome');
+  b.state.settings.facingMode = 'environment';
+  await b.ids['start-camera'].emit('click');
+  assert.equal(b.ids['camera-android-light-help'].hidden, false);
+  await b.ids['capture-photo'].emit('click');
+  assert.equal(b.ids['camera-android-light-help'].hidden, false);
+  b.ids['confirm-photos'].emit('click');
+  assert.equal(b.ids['camera-android-light-help'].hidden, true);
+});
+
+test('Android Quick Settings guidance remains available even with reported torch support', async () => {
+  const b = browser(true, 'Mozilla/5.0 (Linux; Android 15) Chrome');
+  b.state.settings.facingMode = 'environment';
+  b.state.capabilities = {torch:true};
+  b.stream.getVideoTracks()[0].applyConstraints = async () => {};
+  await b.ids['start-camera'].emit('click');
+  assert.equal(b.ids['camera-android-light-help'].hidden, false);
+  await b.ids['camera-torch'].emit('click');
+  assert.equal(b.ids['camera-android-light-help'].hidden, false);
+  assert.equal(b.ids['capture-photo'].disabled, false);
+});
+
+test('non-Android and front cameras do not show Android flashlight guidance', async () => {
+  const ios = browser(true, 'Mozilla/5.0 (iPhone) Safari');
+  ios.state.settings.facingMode = 'environment';
+  await ios.ids['start-camera'].emit('click');
+  assert.equal(ios.ids['camera-android-light-help'].hidden, true);
+  const android = browser(true, 'Mozilla/5.0 (Linux; Android 15) Chrome');
+  android.state.settings.facingMode = 'user';
+  await android.ids['start-camera'].emit('click');
+  assert.equal(android.ids['camera-android-light-help'].hidden, true);
 });
 
 test('the ten-photo limit covers both the confirmed queue and the current camera session', async () => {
