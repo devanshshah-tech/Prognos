@@ -20,7 +20,7 @@ class AssistantRoleMigrationTests(TransactionTestCase):
         ]).apps
 
     def test_rename_preserves_records_and_grants_in_both_directions(self):
-        self.addCleanup(self.migrate, "0015_assistant_access_batches")
+        self.addCleanup(call_command, "migrate", "users", interactive=False, verbosity=0)
         before = self.migrate(self.old_version)
         user = before.get_model("auth", "User").objects.create(username="synthetic")
         hospital = before.get_model("users", "Hospital").objects.create(name="Synthetic Hospital")
@@ -98,7 +98,7 @@ class AssistantRoleMigrationTests(TransactionTestCase):
 
     def test_treatment_site_migration_preserves_legacy_cases_and_assistant_expiry(self):
         latest = "0014_independent_assistant_capture_grant"
-        self.addCleanup(self.migrate, "0015_assistant_access_batches")
+        self.addCleanup(call_command, "migrate", "users", interactive=False, verbosity=0)
         before = self.migrate(self.new_version)
         hospital = before.get_model("users", "Hospital").objects.create(
             name="Synthetic Hospital", legacy_capture_location="AnandHospital")
@@ -136,3 +136,20 @@ class AssistantRoleMigrationTests(TransactionTestCase):
         memberships = after.get_model("users", "HospitalMembership")
         self.assertEqual(memberships.objects.get(pk=assistant.pk).capture_expires_at, end)
         self.assertLessEqual(memberships.objects.get(pk=expired.pk).capture_expires_at, timezone.now())
+
+
+    def test_workspace_deletion_migration_preserves_existing_hospitals_and_records(self):
+        self.addCleanup(call_command, "migrate", "users", interactive=False, verbosity=0)
+        before = self.migrate("0015_assistant_access_batches")
+        hospitals = before.get_model("users", "Hospital")
+        active = hospitals.objects.create(name="Synthetic active")
+        suspended = hospitals.objects.create(name="Synthetic suspended", active=False)
+        patient = before.get_model("users", "Patient").objects.create(hospital=suspended, patient_id="000001")
+        after = self.migrate("0016_hospital_deleted_at")
+        hospitals = after.get_model("users", "Hospital")
+        self.assertTrue(hospitals.objects.get(pk=active.pk).active)
+        stored = hospitals.objects.get(pk=suspended.pk)
+        self.assertFalse(stored.active)
+        self.assertIsNone(stored.deleted_at)
+        self.assertTrue(after.get_model("users", "Patient").objects.filter(
+            pk=patient.pk, hospital_id=suspended.pk).exists())
