@@ -1,4 +1,4 @@
-Django==5.2.20
+Django==6.1.4
 django-allauth[mfa,socialaccount]==65.23.0
 Pillow==13.0.0
 waitress==3.0.2
