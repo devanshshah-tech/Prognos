@@ -4,19 +4,46 @@
 <section class="card">
   <h1>Photo storage</h1>
   {% if hospital.legacy_drive_authorized %}
-    <p><strong>Google Drive is authorized</strong> for this hospital’s existing patient records.</p>
+    <p><strong>Google Drive is authorized</strong> for this hospital&rsquo;s existing patient records.</p>
+    {% if uses_original_storage %}
+      <p>This hospital uses its centrally managed Google Drive for patient photographs. Contact the platform administrator for connection maintenance.</p>
+    {% else %}
+      <p>Existing-record authorization is managed centrally. Workspace uploads use a separate connection.</p>
+    {% endif %}
   {% endif %}
   {% if connection %}
-    <p><strong>Workspace Google Drive</strong> &middot; {{ connection.get_state_display }} &middot; {{ connection.owner_email }}</p>
-  {% endif %}
-  {% if drive_configured %}
-  <form method="post" action="{% url 'begin_drive_connection' hospital.pk %}">
-    {% csrf_token %}
-    <button>{% if connection %}Reconnect workspace Drive{% else %}Connect workspace Drive{% endif %}</button>
-  </form>
-  {% endif %}
-  {% if not connection and not hospital.legacy_drive_authorized %}
-    <p>Google Drive has not been authorized for this workspace.</p>
+    {% if hospital.legacy_drive_authorized %}<h2>Workspace Google Drive</h2>{% endif %}
+    <p><strong>{{ connection.get_state_display }}</strong></p>
+    <p>Storage Google account &middot; {{ connection.owner_email }}</p>
+    {% if connection.state == 'reconnect' %}
+      <p class="notice">Reconnect Google Drive to restore access to workspace photographs and resume uploads.</p>
+    {% endif %}
+    {% if not can_reconnect %}
+      <p>The connected Google account must be used to reconnect this storage.</p>
+    {% elif drive_configured %}
+      <form method="post" action="{% url 'begin_drive_connection' hospital.pk %}">
+        {% csrf_token %}
+        <button{% if connection.state == 'connected' %} class="secondary"{% endif %}>Reconnect Google Drive</button>
+      </form>
+      {% if connection.state == 'connected' %}<p class="helptext">Use reconnection if you need to renew Google Drive authorization.</p>{% endif %}
+    {% else %}
+      <p>Connection maintenance is currently unavailable. Contact the platform administrator.</p>
+    {% endif %}
+  {% elif not uses_original_storage %}
+    {% if hospital.legacy_drive_authorized %}
+      <h2>Workspace Google Drive</h2>
+      <p>Separate workspace Drive is not connected.</p>
+    {% else %}
+      <p>Google Drive has not been authorized for this workspace.</p>
+    {% endif %}
+    {% if drive_configured %}
+      <form method="post" action="{% url 'begin_drive_connection' hospital.pk %}">
+        {% csrf_token %}
+        <button>Connect Google Drive</button>
+      </form>
+    {% else %}
+      <p>Connection setup is currently unavailable. Contact the platform administrator.</p>
+    {% endif %}
   {% endif %}
 </section>
 {% endblock %}

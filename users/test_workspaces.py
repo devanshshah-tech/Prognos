@@ -758,7 +758,7 @@ class HospitalWorkspaceTests(TestCase):
         authorized = self.client.get(url)
         self.assertContains(authorized, '<strong>Google Drive is authorized</strong>', html=True)
         self.assertNotContains(authorized, 'Google Drive has not been authorized')
-        self.assertNotContains(authorized, 'Connect workspace Drive')
+        self.assertNotContains(authorized, reverse('begin_drive_connection', args=[self.anand.pk]))
         self.login(self.other_owner, mfa=True)
         other_url = reverse('hospital_drive_settings', args=[self.other.pk])
         other = self.client.get(other_url)
@@ -769,6 +769,56 @@ class HospitalWorkspaceTests(TestCase):
         connected = self.client.get(other_url)
         self.assertContains(connected, 'Connected')
         self.assertNotContains(connected, 'Google Drive has not been authorized')
+
+    @override_settings(PHOTO_STORAGE='drive', DRIVE_LOCATION_FOLDER_IDS={'AnandHospital': 'synthetic-folder'})
+    @patch('users.workspace_drive_views.configured', return_value=True)
+    def test_photo_storage_actions_follow_active_storage_and_connection_state(self, configured_mock):
+        Hospital.objects.filter(pk=self.anand.pk).update(
+            legacy_drive_authorized=True, legacy_capture_location='AnandHospital')
+        self.login(self.owner, mfa=True)
+        url = reverse('hospital_drive_settings', args=[self.anand.pk])
+        central = self.client.get(url)
+        self.assertContains(central, 'Google Drive is authorized')
+        self.assertContains(central, 'centrally managed Google Drive')
+        self.assertNotContains(central, reverse('begin_drive_connection', args=[self.anand.pk]))
+
+        self.login(self.other_owner, mfa=True)
+        other_url = reverse('hospital_drive_settings', args=[self.other.pk])
+        new = self.client.get(other_url)
+        self.assertContains(new, '<button>Connect Google Drive</button>', html=True)
+        connection = HospitalDriveConnection.objects.create(hospital=self.other,
+            owner_email=self.other_owner.email, google_subject='subject-other-owner',
+            root_id='synthetic-root', credential=b'synthetic')
+        connected = self.client.get(other_url)
+        self.assertContains(connected, '<strong>Connected</strong>', html=True)
+        self.assertContains(connected, self.other_owner.email)
+        self.assertContains(connected, '<button class="secondary">Reconnect Google Drive</button>', html=True)
+        self.assertNotContains(connected, '<button>Connect Google Drive</button>', html=True)
+
+        connection.state = HospitalDriveConnection.State.RECONNECT
+        connection.save(update_fields=['state'])
+        expired = self.client.get(other_url)
+        self.assertContains(expired, 'Reconnect required')
+        self.assertContains(expired, '<button>Reconnect Google Drive</button>', html=True)
+        self.assertContains(expired, 'restore access to workspace photographs')
+
+        another_owner = self.user('additional-owner', mfa=True)
+        self.member(self.other, another_owner, 'owner')
+        self.login(another_owner, mfa=True)
+        restricted = self.client.get(other_url)
+        self.assertContains(restricted, 'The connected Google account must be used')
+        self.assertNotContains(restricted, reverse('begin_drive_connection', args=[self.other.pk]))
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    @patch('users.workspace_drive_views.configured', return_value=True)
+    def test_legacy_authorization_without_original_capture_shows_separate_workspace_setup(self, configured_mock):
+        Hospital.objects.filter(pk=self.anand.pk).update(legacy_drive_authorized=True)
+        self.login(self.owner, mfa=True)
+        response = self.client.get(reverse('hospital_drive_settings', args=[self.anand.pk]))
+        self.assertContains(response, 'Google Drive is authorized')
+        self.assertContains(response, 'Workspace uploads use a separate connection')
+        self.assertContains(response, 'Separate workspace Drive is not connected')
+        self.assertContains(response, '<button>Connect Google Drive</button>', html=True)
 
     def test_new_admin_has_homepage_clinical_tools_and_separate_workspace_settings(self):
         invited = self.user('new-hospital-owner', mfa=True)

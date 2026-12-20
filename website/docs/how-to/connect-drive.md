@@ -2,10 +2,10 @@
 
 Open your hospital from **Hospital workspaces**, then select **Photo storage**. Use the hospital-approved Google account that owns the workspace photo storage.
 
-1. Select **Connect workspace Drive**. If a workspace connection already exists, select **Reconnect workspace Drive**.
+1. Select **Connect Google Drive** when the workspace is unconnected. If the workspace already has a connection and its authorization needs renewal, select **Reconnect Google Drive**.
 2. Choose the storage account in Google's account picker and approve the requested access. When reconnecting, use the original storage account.
 3. Return to **Photo storage** and check the connection status and the displayed owner email.
 
 If you cancel the Google prompt or verification fails, open **Photo storage** and start the flow again. The app preserves the existing connection during a cancelled or failed attempt. If the previous permission was revoked in Google, complete reconnection before relying on the old connection for uploads.
 
-Some hospitals already have authorized storage for their existing records. If that authorization is shown, refer to it for those records. If you need a new workspace connection and no connection button appears, ask the platform operator to check workspace Drive configuration.
+Hospitals using centrally managed Google Drive for patient photographs display their existing authorization and instructions to contact the platform administrator for maintenance. If a separate workspace connection is needed, its status and connection controls appear separately. Only the original workspace storage account can reconnect.

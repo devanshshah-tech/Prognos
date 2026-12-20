@@ -22,7 +22,7 @@ from requests import RequestException
 
 from .drive_storage import DriveStorageError
 from .models import Hospital, HospitalDriveAttempt, HospitalDriveConnection, Photo
-from .workspace_access import has_workspace_mfa, verified_google_accounts
+from .workspace_access import has_workspace_mfa, uses_original_anand_capture, verified_google_accounts
 from .workspace_drive import (
     DRIVE_ACTIVATION_SCOPE, configured, credential_cipher, encrypt_credentials, oauth_flow, verify_drive,
 )
@@ -42,8 +42,13 @@ def hospital_drive_settings(request, hospital_id):
     if response := mfa_required(request):
         return response
     connection = owner.hospital.drive_connections.defer('credential').first()
-    return render(request, 'workspaces/drive.html', {'hospital': owner.hospital, 'connection': connection,
-        'drive_configured': configured()})
+    return render(request, 'workspaces/drive.html', {
+        'hospital': owner.hospital,
+        'connection': connection,
+        'uses_original_storage': uses_original_anand_capture(owner.hospital),
+        'drive_configured': configured(),
+        'can_reconnect': bool(connection and connection.google_subject == owner.google_subject),
+    })
 
 
 @login_required
