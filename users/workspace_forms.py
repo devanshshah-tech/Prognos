@@ -4,10 +4,9 @@ from django import forms
 from django.utils import formats, timezone
 from PIL import Image, ImageOps
 
-from .access import can_review
-from .models import Hospital, HospitalAssignment, HospitalEvent, HospitalMembership, HospitalSite
+from .models import Hospital, HospitalEvent, HospitalMembership, validate_assistant_batch
 from .forms import PatientDetailsForm
-from .workspace_access import capture_assignments, treating_doctors
+from .workspace_access import treating_doctors
 
 
 class CreateHospitalForm(forms.ModelForm):
@@ -44,20 +43,32 @@ class InvitationForm(forms.Form):
 
 
 class MembershipForm(forms.ModelForm):
+    reason = forms.CharField(max_length=2000, widget=forms.Textarea(attrs={'rows': 2}))
+    assistant_batch = forms.CharField(label='Batch', max_length=9, required=False, validators=[validate_assistant_batch])
+
     class Meta:
         model = HospitalMembership
-        fields = ('active', 'clinical_name', 'can_treat', 'review_all')
+        fields = ('active', 'clinical_name', 'can_treat', 'review_all', 'capture_expires_at', 'assistant_batch')
+        widgets = {'capture_expires_at': forms.DateTimeInput(attrs={'type': 'datetime-local'})}
         labels = {'clinical_name': 'Name in the treating doctor dropdown',
-                  'can_treat': 'Treat patients', 'review_all': 'Review all hospital visits'}
+                  'can_treat': 'Treat patients', 'review_all': 'Review all hospital visits', 'capture_expires_at': 'Submission access expires'}
 
     def __init__(self, *args, is_owner, is_self=False, **kwargs):
         super().__init__(*args, **kwargs)
-        if self.instance.role in (HospitalMembership.Role.DOCTOR, HospitalMembership.Role.ASSISTANT):
+        if self.instance.role != HospitalMembership.Role.MANAGER:
             self.fields.pop('review_all')
         if self.instance.role == HospitalMembership.Role.ASSISTANT:
             self.fields.pop('clinical_name')
             self.fields.pop('can_treat')
-        elif not is_owner:
+            if self.is_bound and 'capture_expires_at' not in self.data:
+                self.fields['capture_expires_at'].disabled = True
+            if self.is_bound and 'assistant_batch' not in self.data:
+                self.fields['assistant_batch'].disabled = True
+        else:
+            self.fields.pop('capture_expires_at')
+            self.fields.pop('assistant_batch')
+            self.fields.pop('reason')
+        if self.instance.role != HospitalMembership.Role.ASSISTANT and not is_owner:
             self.fields['can_treat'].disabled = True
         if is_self:
             self.fields['active'].disabled = True
@@ -71,7 +82,7 @@ class HospitalSettingsForm(forms.ModelForm):
         model = Hospital
         fields = ('name', 'time_zone', 'default_doctor')
         labels = {'default_doctor': 'Default treating doctor'}
-        help_texts = {'default_doctor': 'Preselected for an assistant when that doctor has one active assignment for them.'}
+        help_texts = {'default_doctor': 'Preselected for assistants and treating administrators.'}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -107,43 +118,24 @@ class HospitalSettingsForm(forms.ModelForm):
         return data
 
 
-class SiteForm(forms.ModelForm):
-    class Meta:
-        model = HospitalSite
-        fields = ('name',)
-
-
 class EventForm(forms.ModelForm):
     class Meta:
         model = HospitalEvent
-        fields = ('name', 'kind', 'site')
+        fields = ('name', 'kind')
+        labels = {'name': 'Treatment site name', 'kind': 'Treatment site type'}
 
     def __init__(self, *args, hospital, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['site'].queryset = hospital.sites.order_by('name')
-        self.fields['site'].required = False
+        self.hospital = hospital
+        self.fields['kind'].choices = [('opd', 'Peripheral OPD'), ('camp', 'Camp site')]
 
-
-class AssignmentForm(forms.ModelForm):
-    class Meta:
-        model = HospitalAssignment
-        fields = ('event', 'doctor', 'assistant', 'starts_at', 'ends_at')
-        widgets = {key: forms.DateTimeInput(attrs={'type': 'datetime-local'})
-                   for key in ('starts_at', 'ends_at')}
-
-    def __init__(self, *args, hospital, **kwargs):
-        super().__init__(*args, **kwargs)
-        members = hospital.memberships.filter(active=True, user__is_active=True).select_related('user')
-        self.fields['event'].queryset = hospital.events.filter(archived=False).order_by('name')
-        self.fields['doctor'].queryset = members.filter(can_treat=True)
-        self.fields['assistant'].queryset = members.filter(role=HospitalMembership.Role.ASSISTANT)
-
-    def clean(self):
-        data = super().clean()
-        start, end = data.get('starts_at'), data.get('ends_at')
-        if start and end and end <= start:
-            self.add_error('ends_at', 'Choose an end after the start.')
-        return data
+    def clean_name(self):
+        name = self.cleaned_data['name'].strip()
+        if name.casefold() == 'hospital (central opd)':
+            raise forms.ValidationError('Central OPD already exists.')
+        if self.hospital.events.filter(name__iexact=name).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError('A treatment site with this name already exists.')
+        return name
 
 
 class TreatingDoctorChoice(forms.ModelChoiceField):
@@ -151,68 +143,52 @@ class TreatingDoctorChoice(forms.ModelChoiceField):
         return doctor.clinical_name or doctor.user.get_full_name() or 'Doctor'
 
 
-class AnandCaptureForm(PatientDetailsForm):
+class TreatmentCaptureForm(PatientDetailsForm):
+    tf_shift = None
+    peripheral_opd = None
     treating_doctor = TreatingDoctorChoice(queryset=HospitalMembership.objects.none(), label='Treating doctor')
+    treatment_site = forms.ChoiceField(label='Treatment site', widget=forms.RadioSelect,
+                                       required=False, initial='')
 
-    def __init__(self, data=None, *, hospital, user, member=None):
+    def __init__(self, data=None, *, hospital, member=None, original_capture=False):
         doctors = treating_doctors(hospital).select_related('user').order_by(
             'clinical_name', 'user__first_name', 'user__last_name', 'pk')
-        default = member.pk if member and member.role == HospitalMembership.Role.DOCTOR else hospital.default_doctor_id
+        default = hospital.default_doctor_id
+        if member and member.can_treat and (member.role == HospitalMembership.Role.DOCTOR
+                or not doctors.filter(pk=default).exists()):
+            default = member.pk
         if default and not doctors.filter(pk=default).exists():
             default = None
-        if data is not None and 'treating_doctor' not in data and default:
+        if data is not None:
             data = data.copy()
-            data['treating_doctor'] = default
-        super().__init__(data, initial={'treating_doctor': default})
+            if data.get('assignment') and 'treatment_site' not in data:
+                data['treatment_site'] = 'unavailable'
+            if 'treating_doctor' not in data and default:
+                data['treating_doctor'] = default
+            if original_capture and 'treatment_site' not in data and data.get('tf_shift') in ('True', 'true', 'on', '1'):
+                data['treatment_site'] = 'unavailable'
+        super().__init__(data, initial={'treating_doctor': default, 'treatment_site': ''})
         self.fields['treating_doctor'].queryset = doctors
-        self.order_fields(['treating_doctor'])
-        tf_doctor = hospital.legacy_tf_doctor_id
-        self.tf_doctor_id = (tf_doctor if not member and not can_review(user) and tf_doctor
-                             and doctors.filter(pk=tf_doctor).exists() else None)
-        self.show_tf_option = (self.tf_doctor_id is not None and
-                               str(self['treating_doctor'].value()) == str(self.tf_doctor_id))
-
-    def clean(self):
-        data = super().clean()
-        doctor = data.get('treating_doctor')
-        if data.get('tf_shift') and (doctor is None or doctor.pk != self.tf_doctor_id):
-            raise forms.ValidationError('Tribhuvandas Foundation is available only for the authorized treating doctor.')
-        return data
+        choices = [('', 'Hospital (Central OPD)')]
+        choices.extend((str(event.pk), event.name) for event in hospital.events.filter(archived=False).order_by('name'))
+        self.fields['treatment_site'].choices = choices
+        self.fields['treatment_site'].error_messages['invalid_choice'] = (
+            'Select a valid choice. Reload the visit form if the treatment sites have changed.')
+        self.fields['patient_id'].help_text = 'Use the hospital-issued case number at every treatment site (up to 6 digits).'
+        self.order_fields(['treating_doctor', 'treatment_site'])
 
 
-class HospitalCaptureForm(PatientDetailsForm):
-    tf_shift = None
-    assignment = forms.ModelChoiceField(queryset=HospitalAssignment.objects.none(), label='Treating doctor',
-                                        empty_label='Choose a doctor and OPD or camp')
+class AnandCaptureForm(TreatmentCaptureForm):
+    def __init__(self, data=None, *, hospital, user, member=None):
+        super().__init__(data, hospital=hospital, member=member, original_capture=True)
 
-    def __init__(self, *args, member, original_capture=False, **kwargs):
-        super().__init__(*args, **kwargs)
-        assignments = HospitalAssignment.objects.none() if original_capture else (
-            capture_assignments(member).select_related('event', 'doctor__user').order_by(
-                'doctor__clinical_name', 'doctor__user__first_name', 'doctor__user__last_name', 'event__name', 'pk'))
-        self.fields['assignment'].queryset = assignments
-        default_id = member.hospital.default_doctor_id
-        if not self.is_bound and default_id:
-            defaults = list(assignments.filter(doctor_id=default_id).values_list('pk', flat=True)[:2])
-            if len(defaults) == 1:
-                self.initial['assignment'] = defaults[0]
+
+class HospitalCaptureForm(TreatmentCaptureForm):
+    def __init__(self, data=None, *, member, original_capture=False):
+        super().__init__(data, hospital=member.hospital, member=member, original_capture=original_capture)
         if member.can_treat:
             for field in ('name_of_assistant', 'roll_number', 'academic_year'):
                 self.fields.pop(field)
-            doctors = treating_doctors(member.hospital).select_related('user').order_by(
-                'clinical_name', 'user__first_name', 'user__last_name', 'pk')
-            if member.role == HospitalMembership.Role.DOCTOR or not doctors.filter(pk=default_id).exists():
-                default_id = member.pk
-            self.fields['treating_doctor'] = TreatingDoctorChoice(
-                queryset=doctors, label='Treating doctor', initial=default_id, required=False, empty_label=None,
-            )
-            if original_capture or not assignments.exists():
-                self.fields.pop('assignment')
-            else:
-                self.fields['assignment'].label = 'OPD or camp'
-                self.fields['assignment'].required = False
-                self.fields['assignment'].empty_label = 'Regular visit'
-        self.order_fields(['treating_doctor', 'assignment'])
 
 
 class VisitShareForm(forms.Form):

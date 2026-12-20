@@ -13,7 +13,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from .case_numbers import ANAND, TF
-from .models import Hospital, HospitalAssignment, HospitalInvitation, HospitalMembership, PlatformAdministrator, Visit, VisitReviewGrant
+from .models import Hospital, HospitalInvitation, HospitalMembership, PlatformAdministrator, Visit, VisitReviewGrant
 
 
 def authoritative_google_email(profile, email):
@@ -159,10 +159,18 @@ def uses_original_anand_capture(hospital):
             and settings.PHOTO_STORAGE == 'drive' and bool(settings.DRIVE_LOCATION_FOLDER_IDS.get(ANAND)))
 
 
+def can_review_organization(member):
+    return member.role == HospitalMembership.Role.OWNER or (can_manage_staff(member) and member.review_all)
+
+
+def workspace_clinical_available(member):
+    return settings.HOSPITAL_WORKSPACES_ENABLED or (
+        (member.can_treat or can_review_organization(member)) and uses_original_anand_capture(member.hospital))
+
+
 def clinical_membership(request, hospital_id):
     member = workspace_membership(request, hospital_id)
-    if not (settings.HOSPITAL_WORKSPACES_ENABLED
-            or (member.can_treat and uses_original_anand_capture(member.hospital))):
+    if not workspace_clinical_available(member):
         raise Http404
     if can_manage_staff(member) and not has_workspace_mfa(request):
         raise PermissionDenied
@@ -170,23 +178,21 @@ def clinical_membership(request, hospital_id):
 
 
 def can_review_hospital_visits(member):
-    return member.can_treat or (can_manage_staff(member) and member.review_all)
+    return member.can_treat or can_review_organization(member)
 
 
-def is_configured_foundation_doctor(member):
-    return uses_original_anand_capture(member.hospital) and member.pk == member.hospital.legacy_tf_doctor_id
+def can_capture_visits(member):
+    return member.active and (member.can_treat or (member.role == HospitalMembership.Role.ASSISTANT
+        and member.capture_expires_at > timezone.now()))
 
 
 def allowed_visits(member, *, personal=False):
     if uses_original_anand_capture(member.hospital):
-        locations = Q(patient__location=ANAND)
-        if personal and is_configured_foundation_doctor(member):
-            locations |= Q(patient__location=TF, treating_doctor=member)
-        visits = Visit.objects.filter(locations, patient__hospital__isnull=True,
+        visits = Visit.objects.filter(patient__location__in=[ANAND, TF], patient__hospital__isnull=True,
                                       treating_doctor__hospital_id=member.hospital_id)
     else:
         visits = Visit.objects.filter(patient__hospital_id=member.hospital_id)
-    if not personal and can_manage_staff(member) and member.review_all:
+    if not personal and can_review_organization(member):
         return visits
     if not member.can_treat:
         return visits.none()
@@ -199,19 +205,6 @@ def allowed_visits(member, *, personal=False):
         visit__treating_doctor_id=OuterRef('treating_doctor_id'), grantee=member,
         revoked_at__isnull=True, expires_at__gt=now)
     return visits.filter(Q(treating_doctor=member) | Exists(shared))
-
-
-def capture_assignments(member, now=None):
-    now = now or timezone.now()
-    assignments = HospitalAssignment.objects.filter(event__hospital_id=member.hospital_id,
-        event__archived=False, doctor__hospital_id=member.hospital_id, doctor__active=True,
-        doctor__user__is_active=True, doctor__can_treat=True, starts_at__lte=now, ends_at__gt=now,
-        revoked_at__isnull=True)
-    if member.can_treat:
-        return assignments.filter(doctor=member)
-    if member.role == HospitalMembership.Role.ASSISTANT:
-        return assignments.filter(assistant=member)
-    return assignments.none()
 
 
 def treating_doctors(hospital):

@@ -6,7 +6,7 @@
   <p class="eyebrow">{% if organization %}Organization Records{% elif personal_review %}My visits &middot; {{ hospital.name }}{% else %}Doctor workspace{% endif %}</p><h1>Recent visits</h1>
   <a class="button secondary" href="{{ home_url }}">Back to home</a>
   <p>{% if show_locations %}Visits across both locations. Dates and times are in India time (IST).{% else %}Visits at {{ hospital.name }}. Dates and times are in {{ hospital.time_zone }}.{% endif %} Choose the same date in both fields to view one day.</p>
-  <form method="get">{{ form.as_p }}<div class="actions"><button>Show visits</button><a class="button secondary" href="{{ recent_url }}{% if form.cleaned_data.doctor %}?doctor={{ form.cleaned_data.doctor }}{% endif %}">Today</a></div></form>
+  <form method="get">{{ form.as_p }}<div class="actions"><button>Show visits</button><a class="button secondary" href="{{ recent_url }}?doctor={{ form.cleaned_data.doctor|default:"" }}&amp;treatment_site={{ form.cleaned_data.treatment_site|default:"" }}">Today</a></div></form>
 </section>
 {% if page is not None %}
 <section class="card">
@@ -19,6 +19,7 @@
     <h3>{{ visit.details.name_of_patient }}</h3>
     <p>UHID / Case No.: {{ visit.patient.patient_id }} &middot; {% if show_locations %}{{ visit.patient.get_location_display }}{% else %}{{ hospital.name }}{% endif %} &middot; Visit {{ visit.visit_number }}<br>
     {{ visit.created_at|date:'d M Y, H:i T' }}<br>
+    Treatment site: {{ visit.treatment_site_name }}<br>
     Visit reason: {{ visit.details.diagnosis }}<br>
     Assistant: {{ visit.details.name_of_assistant|default:"Not recorded" }} &middot; {{ visit.photo_count }} photo{{ visit.photo_count|pluralize }}</p>
     <a class="button secondary" href="{% clinical_url 'visit_detail' hospital visit.pk %}?recent=1&amp;{{ date_query }}&amp;page={{ page.number }}">View visit and photos</a>

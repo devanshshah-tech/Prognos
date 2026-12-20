@@ -1,55 +1,12 @@
-import re
-from django import forms
 from django.contrib import admin
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.shortcuts import render, redirect
 from django.urls import path, reverse
-from .models import AssistantAccess, AuditEvent, current_assistant_batch, validate_assistant_batch
-
-
-class AccessForm(forms.ModelForm):
-    class Meta:
-        model = AssistantAccess
-        fields = '__all__'
-
-    def clean_reason(self):
-        reason = self.cleaned_data['reason'].strip()
-        if not reason:
-            raise forms.ValidationError('Record the reason for this access decision.')
-        return reason
-
-
-class SemesterInviteForm(forms.Form):
-    batch = forms.CharField(max_length=9, initial=current_assistant_batch, validators=[validate_assistant_batch],
-        help_text="Consecutive batch years, for example 2026-2027. This label does not change grant dates.")
-    emails = forms.CharField(widget=forms.Textarea, help_text='Paste an Excel email column. Line breaks, tabs, spaces, commas and semicolons are accepted; up to 500 unique addresses.')
-    reason = forms.CharField(widget=forms.Textarea, max_length=2000)
-
-    def clean_emails(self):
-        validator = forms.EmailField()
-        emails = []
-        invalid_lines = []
-        for number, line in enumerate(self.cleaned_data['emails'].splitlines(), start=1):
-            for token in re.split(r'[\s,;]+', line.strip()):
-                if not token:
-                    continue
-                try:
-                    email = validator.clean(token).lower()
-                except forms.ValidationError:
-                    invalid_lines.append(number)
-                    continue
-                if email not in emails:
-                    emails.append(email)
-        if invalid_lines:
-            lines = ', '.join(str(number) for number in sorted(set(invalid_lines)))
-            raise forms.ValidationError(
-                f'Check line(s) {lines}: paste email addresses only, without column headings or names. '
-                'No invitations have been added. Correct these lines and submit again.')
-        if not 1 <= len(emails) <= 500:
-            raise forms.ValidationError('Enter between 1 and 500 unique email addresses.')
-        return emails
+from .models import AssistantAccess, AuditEvent
+from .forms import AccessForm, SemesterInviteForm
+from .access import invite_legacy_assistants, legacy_grant_snapshot, record_legacy_grant_change
 
 
 @admin.register(AssistantAccess)
@@ -85,15 +42,7 @@ class AssistantAccessAdmin(admin.ModelAdmin):
             raise PermissionDenied
         form = SemesterInviteForm(request.POST if request.method == 'POST' else None)
         if request.method == 'POST' and form.is_valid():
-            created_count = 0
-            with transaction.atomic():
-                for email in form.cleaned_data['emails']:
-                    grant, created = AssistantAccess.objects.get_or_create(email=email,
-                        defaults={'reason': form.cleaned_data['reason'], 'batch': form.cleaned_data['batch']})
-                    if created:
-                        created_count += 1
-                        AuditEvent.objects.create(actor=request.user, action='access_change', object_id=str(grant.pk),
-                            details={'after': {'email': grant.email, 'batch': grant.batch, 'expires_at': str(grant.expires_at), 'reason': grant.reason}})
+            created_count = invite_legacy_assistants(request.user, form.cleaned_data)
             existing_count = len(form.cleaned_data['emails']) - created_count
             messages.success(request, f'Processed {len(form.cleaned_data["emails"])} unique addresses: granted one-year access to {created_count} new assistants; {existing_count} already had grants. Existing grants were kept; edit them individually to extend or revoke.')
             return redirect(reverse('admin:users_assistantaccess_changelist'))
@@ -101,11 +50,9 @@ class AssistantAccessAdmin(admin.ModelAdmin):
         return render(request, 'admin/users/assistantaccess/invite.html', context)
 
     def save_model(self, request, obj, form, change):
-        previous = AssistantAccess.objects.filter(pk=obj.pk).values('starts_at', 'expires_at', 'revoked', 'email', 'reason', 'batch').first()
+        previous = legacy_grant_snapshot(AssistantAccess.objects.filter(pk=obj.pk).first())
         super().save_model(request, obj, form, change)
-        after = {key: str(getattr(obj, key)) for key in ('email', 'starts_at', 'expires_at', 'revoked', 'reason', 'batch')}
-        AuditEvent.objects.create(actor=request.user, action='access_change', object_id=str(obj.pk),
-            details={'before': {k: str(v) for k, v in (previous or {}).items()}, 'after': after})
+        record_legacy_grant_change(request.user, obj, previous)
 
     def delete_queryset(self, request, queryset):
         with transaction.atomic():

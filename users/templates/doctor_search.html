@@ -29,6 +29,7 @@
     {% for visit in group.visits %}<article class="records-visit">
     <h3>Visit {{ visit.visit_number }} · {{ visit.created_at|date:'d M Y, H:i' }}</h3>
     <p>Age at visit: {{ visit.details.age }}{% if visit.details.opd_number %} · Aadhar/ABHA ID: {{ visit.details.opd_number }}{% endif %} · Case year: {{ visit.details.case_year }}<br>{{ visit.details.diagnosis }}</p>
+    <p>Treatment site: {{ visit.treatment_site_name }}</p>
     <p>Assistant: {{ visit.details.name_of_assistant|default:"Not recorded" }}</p>
     <form method="post" action="{% clinical_url 'visit_detail' hospital visit.pk %}">
       {% csrf_token %}

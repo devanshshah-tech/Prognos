@@ -3,6 +3,7 @@ from django.urls import path
 from . import workspace_views as views
 from . import workspace_drive_views as drive
 from . import views as records
+from . import assistant_access_views as access
 
 
 urlpatterns = [
@@ -25,8 +26,12 @@ urlpatterns = [
     path('workspaces/<uuid:hospital_id>/drive/', drive.hospital_drive_settings, name='hospital_drive_settings'),
     path('workspaces/<uuid:hospital_id>/drive/connect/', drive.begin_drive_connection, name='begin_drive_connection'),
     path('workspaces/<uuid:hospital_id>/staff/', views.hospital_staff, name='hospital_staff'),
-    path('workspaces/<uuid:hospital_id>/assistant-access/', views.hospital_staff, {'assistants': True},
+    path('assistant-access/', access.assistant_access, name='legacy_assistant_access'),
+    path('assistant-access/<int:grant_id>/', access.edit_legacy_grant, name='legacy_grant_edit'),
+    path('workspaces/<uuid:hospital_id>/assistant-access/', access.assistant_access,
          name='hospital_assistant_access'),
+    path('workspaces/<uuid:hospital_id>/assistant-access/original/<int:grant_id>/',
+         access.edit_legacy_grant, name='hospital_legacy_grant_edit'),
     path('workspaces/<uuid:hospital_id>/staff/<int:member_id>/', views.hospital_staff_edit, name='hospital_staff_edit'),
     path('workspaces/<uuid:hospital_id>/staff/<int:member_id>/delete/', views.hospital_staff_delete,
          name='hospital_staff_delete'),
@@ -38,10 +43,6 @@ urlpatterns = [
          views.edit_hospital_event, name='edit_hospital_event'),
     path('workspaces/<uuid:hospital_id>/events/<int:event_id>/archive/',
          views.archive_hospital_event, name='archive_hospital_event'),
-    path('workspaces/<uuid:hospital_id>/sites/new/', views.add_hospital_site, name='add_hospital_site'),
-    path('workspaces/<uuid:hospital_id>/assignments/new/', views.add_hospital_assignment, name='add_hospital_assignment'),
-    path('workspaces/<uuid:hospital_id>/assignments/<int:assignment_id>/end/',
-         views.end_hospital_assignment, name='end_hospital_assignment'),
     path('workspaces/<uuid:hospital_id>/doctor/', records.doctor_search, name='workspace_doctor_search'),
     path('workspaces/<uuid:hospital_id>/doctor/recent/', records.recent_visits, name='workspace_recent_visits'),
     path('workspaces/<uuid:hospital_id>/doctor/compare/', records.comparison, name='workspace_comparison'),

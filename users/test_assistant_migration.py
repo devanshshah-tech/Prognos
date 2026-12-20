@@ -20,7 +20,7 @@ class AssistantRoleMigrationTests(TransactionTestCase):
         ]).apps
 
     def test_rename_preserves_records_and_grants_in_both_directions(self):
-        self.addCleanup(self.migrate, self.new_version)
+        self.addCleanup(self.migrate, "0015_assistant_access_batches")
         before = self.migrate(self.old_version)
         user = before.get_model("auth", "User").objects.create(username="synthetic")
         hospital = before.get_model("users", "Hospital").objects.create(name="Synthetic Hospital")
@@ -95,3 +95,44 @@ class AssistantRoleMigrationTests(TransactionTestCase):
             self.assertEqual(current.get_model("users", "Photo").objects.get(pk=photo.pk).image.name, "photos/synthetic.jpg")
             self.assertEqual(current.get_model("users", "AuditEvent").objects.get(pk=audit.pk).details,
                              {f"{role}_user_id": user.pk, "reason": "Synthetic reason"})
+
+    def test_treatment_site_migration_preserves_legacy_cases_and_assistant_expiry(self):
+        latest = "0014_independent_assistant_capture_grant"
+        self.addCleanup(self.migrate, "0015_assistant_access_batches")
+        before = self.migrate(self.new_version)
+        hospital = before.get_model("users", "Hospital").objects.create(
+            name="Synthetic Hospital", legacy_capture_location="AnandHospital")
+        members = before.get_model("users", "HospitalMembership")
+        users = before.get_model("auth", "User")
+        doctor = members.objects.create(hospital=hospital, user=users.objects.create(username="synthetic-doctor"),
+                                        role="doctor", can_treat=True)
+        assistant = members.objects.create(hospital=hospital, user=users.objects.create(username="active-assistant"),
+                                           role="assistant")
+        expired = members.objects.create(hospital=hospital, user=users.objects.create(username="expired-assistant"),
+                                         role="assistant")
+        event = before.get_model("users", "HospitalEvent").objects.create(
+            hospital=hospital, name="Synthetic Camp", kind="camp")
+        before.get_model("users", "HospitalSite").objects.create(hospital=hospital, name="Synthetic Peripheral")
+        now = timezone.now()
+        assignments = before.get_model("users", "HospitalAssignment")
+        end = now + timedelta(days=3)
+        assignments.objects.create(event=event, doctor=doctor, assistant=assistant,
+                                   starts_at=now-timedelta(days=1), ends_at=end)
+        assignments.objects.create(event=event, doctor=doctor, assistant=expired,
+                                   starts_at=now-timedelta(days=2), ends_at=now-timedelta(days=1))
+        patients = before.get_model("users", "Patient")
+        central = patients.objects.create(patient_id="000001", location="AnandHospital")
+        foundation = patients.objects.create(patient_id="000001", location="TribhuvandasFoundation")
+        visit = before.get_model("users", "Visit").objects.create(patient=foundation, treating_doctor=doctor,
+            submitted_by=assistant.user, consent_confirmed=True, case_year="2026", details={})
+        after = self.migrate(latest)
+        stored = after.get_model("users", "Visit").objects.get(pk=visit.pk)
+        self.assertEqual(stored.patient_id, foundation.pk)
+        self.assertNotEqual(stored.patient_id, central.pk)
+        self.assertEqual(stored.event.name, "Tribhuvandas Foundation")
+        self.assertTrue(after.get_model("users", "HospitalEvent").objects.filter(
+            hospital_id=hospital.pk, name="Synthetic Peripheral", kind="opd").exists())
+        self.assertEqual(stored.treating_doctor_id, doctor.pk)
+        memberships = after.get_model("users", "HospitalMembership")
+        self.assertEqual(memberships.objects.get(pk=assistant.pk).capture_expires_at, end)
+        self.assertLessEqual(memberships.objects.get(pk=expired.pk).capture_expires_at, timezone.now())

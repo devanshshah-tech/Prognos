@@ -4,5 +4,8 @@
     {% include 'comparison_visit.html' with group=encounter visit_day=day_group.grouper %}
   {% endfor %}
 {% else %}
-  {% include 'comparison_visit.html' with group=day_group visit_day=day_group.grouper %}
+  {% regroup day_group.list by visit.event_id as sites %}
+  {% for site in sites %}
+    {% include 'comparison_visit.html' with group=site visit_day=day_group.grouper %}
+  {% endfor %}
 {% endif %}

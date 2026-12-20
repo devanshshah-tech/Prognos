@@ -1,6 +1,6 @@
 {% load clinical_urls %}
 <section class="comparison-visit">
-  <h3>Visit {{ group.list.0.visit.visit_number|default_if_none:"without a number" }} &middot; <time datetime="{{ visit_day|date:'Y-m-d' }}">{{ visit_day|date:'d M Y' }}</time>{% if hospital and group.list.0.visit.event %} &middot; {{ group.list.0.visit.event.name }}{% endif %}</h3>
+  <h3>Visit {{ group.list.0.visit.visit_number|default_if_none:"without a number" }} &middot; <time datetime="{{ visit_day|date:'Y-m-d' }}">{{ visit_day|date:'d M Y' }}</time> &middot; {{ group.list.0.visit.treatment_site_name }}</h3>
   <div class="gallery">
     {% for photo in group.list %}
     <label class="photo-card comparison-photo">

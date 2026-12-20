@@ -11,9 +11,9 @@ from django.db import transaction, IntegrityError, connection
 from django.db.models import F, Max
 from django.utils import timezone
 from .case_numbers import ANAND, TF, normalize_case_number, folder_words
-from .access import can_review, can_submit
-from .models import Patient, Visit, Photo, AuditEvent, Hospital, HospitalMembership, HospitalDriveConnection
-from .workspace_access import capture_assignments, treating_doctors, uses_original_anand_capture
+from .access import can_submit
+from .models import Patient, Visit, Photo, AuditEvent, Hospital, HospitalMembership, HospitalDriveConnection, HospitalEvent
+from .workspace_access import can_capture_visits, treating_doctors, uses_original_anand_capture
 from .workspace_drive import HospitalDriveStorage, RevokedHospitalDriveGrant
 
 
@@ -97,7 +97,9 @@ def save_submission(user, details, photos, *, membership=None):
     if details.get('previous_opd_number'):
         details['previous_opd_number'] = normalize_case_number(details['previous_opd_number'], strict=True)
     location = TF if details.get('tf_shift') else ANAND
-    assignment = details.pop('assignment', None)
+    site = details.pop('treatment_site', '')
+    if details.pop('assignment', None):
+        raise ValidationError('Reload the visit form to choose a treatment site.')
     doctor_id = getattr(details.pop('treating_doctor', None), 'pk', None)
     event_id = None
     original_clinician = membership is not None and membership.can_treat and uses_original_anand_capture(membership.hospital)
@@ -111,43 +113,41 @@ def save_submission(user, details, photos, *, membership=None):
                 # Lock the submitter and selected doctor in the same order for concurrent captures.
                 locked_members = {item.pk: item for item in HospitalMembership.objects.select_for_update(of=('self',))
                     .filter(pk__in=[membership.pk, doctor_id], hospital_id=membership.hospital_id,
-                            active=True, hospital__active=True).order_by('pk')}
+                            active=True, user__is_active=True, hospital__active=True).order_by('pk')}
                 membership = locked_members.get(membership.pk)
                 if membership is None or membership.user_id != user.pk:
                     raise ValidationError('Your access has expired or been revoked.')
+                if not can_capture_visits(membership):
+                    raise ValidationError('Your submission access is not active.')
                 if original_clinician:
-                    if not (membership.can_treat and uses_original_anand_capture(membership.hospital) and location == ANAND):
+                    if not (membership.can_treat and uses_original_anand_capture(membership.hospital)):
                         raise ValidationError('Your original Anand capture access is unavailable.')
                 elif not settings.HOSPITAL_WORKSPACES_ENABLED:
                     raise ValidationError('Workspace capture is unavailable.')
-                elif assignment is not None:
-                    assignment = capture_assignments(membership).select_for_update(of=('self',)).filter(pk=assignment.pk).first()
-                    if assignment is None:
-                        raise ValidationError('Your rotation has ended or been revoked.')
-                    if doctor_id is not None and doctor_id != assignment.doctor_id:
-                        raise ValidationError('For a different treating doctor, choose Regular visit instead of an OPD or camp.')
-                    doctor_id, event_id = assignment.doctor_id, assignment.event_id
-                elif not membership.can_treat:
-                    raise ValidationError('Your rotation has ended or been revoked.')
+                doctor_hospital = membership.hospital
                 if membership.can_treat:
-                    doctor_id = doctor_id or membership.pk
-                    if doctor_id not in locked_members or not treating_doctors(membership.hospital).filter(pk=doctor_id).exists():
-                        raise ValidationError('Choose an active treating doctor.')
                     details['name_of_assistant'] = ''
             else:
                 if not can_submit(user):
                     raise ValidationError('Your access has expired or been revoked.')
-                anand = Hospital.objects.defer('logo').filter(legacy_capture_location=ANAND).first()
-                if anand is not None:
-                    doctor_id = doctor_id or anand.default_doctor_id
-                    doctor = treating_doctors(anand).select_for_update(of=('self',)).filter(
-                        pk=doctor_id).only('pk').first()
-                    if doctor is None:
-                        raise ValidationError('Choose an active treating doctor.')
-                    if location == TF and (can_review(user) or doctor.pk != anand.legacy_tf_doctor_id):
-                        raise ValidationError('Tribhuvandas Foundation is available only for the authorized treating doctor.')
-                elif doctor_id is not None:
-                    raise ValidationError('The treating doctor list changed. Reload the form and try again.')
+                doctor_hospital = Hospital.objects.defer('logo').filter(legacy_capture_location=ANAND).first()
+            if doctor_hospital is not None:
+                if location == TF:
+                    raise ValidationError('Reload the visit form to select a treatment site using the hospital case number.')
+                doctor_id = doctor_id or doctor_hospital.default_doctor_id
+                doctor = treating_doctors(doctor_hospital).select_for_update(of=('self',)).filter(pk=doctor_id).first()
+                if doctor is None:
+                    raise ValidationError('Choose an active treating doctor.')
+                if site:
+                    if not str(site).isascii() or not str(site).isdecimal():
+                        raise ValidationError('Choose an active treatment site.')
+                    event = HospitalEvent.objects.select_for_update().filter(hospital=doctor_hospital,
+                        archived=False, pk=site).first()
+                    if event is None:
+                        raise ValidationError('Choose an active treatment site.')
+                    event_id = event.pk
+            elif doctor_id is not None or site:
+                raise ValidationError('The treating doctor or site list changed. Reload the form and try again.')
             if not details.get('consent_confirmed'):
                 raise ValidationError('Patient consent is required.')
             matching_submission = Visit.objects.filter(submission_id=details['submission_id'], patient__hospital=hospital)
@@ -155,7 +155,7 @@ def save_submission(user, details, photos, *, membership=None):
             if existing:
                 if (existing.submitted_by_id != user.pk or existing.patient.patient_id != details['patient_id']
                         or (hospital is None and (existing.patient.location != location
-                                                 or existing.treating_doctor_id not in (None, doctor_id)))
+                                                 or existing.treating_doctor_id not in (None, doctor_id) or existing.event_id != event_id))
                         or (hospital and (existing.event_id != event_id or existing.treating_doctor_id != doctor_id))):
                     raise ValidationError('Invalid submission identifier.')
                 return existing
@@ -171,7 +171,7 @@ def save_submission(user, details, photos, *, membership=None):
             existing = matching_submission.first()
             if existing:
                 if (existing.submitted_by_id != user.pk or existing.patient_id != patient.pk
-                        or (hospital is None and existing.treating_doctor_id not in (None, doctor_id))
+                        or (hospital is None and (existing.treating_doctor_id not in (None, doctor_id) or existing.event_id != event_id))
                         or (hospital and (existing.event_id != event_id or existing.treating_doctor_id != doctor_id))):
                     raise ValidationError('Invalid submission identifier.')
                 return existing
@@ -185,7 +185,7 @@ def save_submission(user, details, photos, *, membership=None):
             clinic_timezone = ZoneInfo(hospital.time_zone if hospital else 'Asia/Kolkata')
             clinic_day = timezone.localdate(submitted_at, clinic_timezone)
             start = datetime.combine(clinic_day, time.min, clinic_timezone)
-            same_encounter = visits.filter(event_id=event_id, treating_doctor_id=doctor_id) if hospital else visits
+            same_encounter = visits.filter(event_id=event_id, treating_doctor_id=doctor_id) if doctor_id else visits
             same_day_number = (same_encounter.filter(created_at__gte=start, created_at__lt=start + timedelta(days=1),
                 visit_number__isnull=False).order_by('visit_number').values_list('visit_number', flat=True).first())
             if same_day_number is None:
@@ -234,6 +234,6 @@ def save_submission(user, details, photos, *, membership=None):
             existing = Visit.objects.filter(submission_id=details['submission_id'], submitted_by=user,
                 patient__hospital__isnull=True, patient__patient_id=details['patient_id'],
                 patient__location=location).first()
-            if existing and existing.treating_doctor_id in (None, doctor_id):
+            if existing and existing.treating_doctor_id in (None, doctor_id) and existing.event_id == event_id:
                 return existing
         raise

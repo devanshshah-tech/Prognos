@@ -5,7 +5,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models.functions import Lower
 from django.utils import timezone
-from .case_numbers import ANAND, LOCATION_CHOICES, folder_words
+from .case_numbers import ANAND, TF, LOCATION_CHOICES, folder_words
 from .workspace_models import (
     Hospital, HospitalAssignment, HospitalDriveAttempt, HospitalDriveConnection, HospitalEvent, HospitalInvitation,
     HospitalMembership, HospitalSite, PlatformAdministrator, VisitReviewGrant,
@@ -88,6 +88,14 @@ class Visit(models.Model):
     details = models.JSONField()
     event = models.ForeignKey(HospitalEvent, on_delete=models.PROTECT, null=True, blank=True)
     treating_doctor = models.ForeignKey(HospitalMembership, on_delete=models.PROTECT, null=True, blank=True)
+
+    @property
+    def treatment_site_name(self):
+        if self.event_id:
+            return self.event.name
+        if self.patient.location == TF:
+            return 'Tribhuvandas Foundation'
+        return 'Hospital (Central OPD)'
 
     class Meta:
         ordering = ['-created_at', '-pk']

@@ -4,11 +4,11 @@
 <section class="card">
   <h1>{{ hospital.name }}</h1>
   {% if from_platform and can_review_visits %}<p>Read-only clinical access</p>{% endif %}
+  {% if manage_staff %}<a href="{% url 'index' %}">Back to home</a>{% endif %}
   <div class="actions">
     {% if from_platform %}<a class="button secondary" href="{% url 'platform_hospitals' %}">Back to manage hospitals</a>{% endif %}
     {% if choose_hospital %}<a class="button secondary" href="{% url 'workspace_list' %}">Choose hospital</a>
     {% elif hospital_invitations %}<a class="button secondary" href="{% url 'workspace_list' %}">Hospital invitations</a>{% endif %}
-    {% if open_clinical_dashboard %}<a class="button secondary" href="{% url 'hospital_clinical_dashboard' hospital.pk %}">Clinical dashboard</a>{% endif %}
     {% if can_capture %}
       <a class="button" href="{% url 'workspace_submit_patient_details' hospital.pk %}">New patient visit</a>
     {% endif %}
@@ -18,8 +18,8 @@
     {% endif %}
     {% if manage_staff %}
     <a class="button" href="{% url 'hospital_staff' hospital.pk %}">Manage staff</a>
-    <a class="button secondary" href="{% url 'hospital_assistant_access' hospital.pk %}">Manage access</a>
-    <a class="button secondary" href="{% url 'hospital_events' hospital.pk %}">OPDs, camps and rotations</a>
+    <a class="button secondary" href="{% url 'hospital_assistant_access' hospital.pk %}{% if hospital.legacy_capture_location == 'AnandHospital' and user.is_staff and perms.users.change_assistantaccess %}?scope=legacy{% endif %}">Manage access</a>
+    <a class="button secondary" href="{% url 'hospital_events' hospital.pk %}">Treatment sites</a>
     {% endif %}
     {% if manage_staff and member.role == 'owner' %}
     <a class="button secondary" href="{% url 'hospital_settings' hospital.pk %}">Hospital settings</a>

@@ -1,18 +1,25 @@
 # Manage staff and assistant access
 
-Use your hospital administrator account and open your hospital from **Hospital workspaces**.
+Use your hospital administrator account. The main homepage contains the clinical actions available to you. Open your hospital from **Hospital workspaces** to manage its staff, assistants, treatment sites, settings and photo storage.
 
-## Invite a doctor or assistant
+## Invite a doctor
 
-1. Open **Manage staff** to invite a doctor or **Manage access** to invite an assistant.
-2. Enter the recipient's Google email and select **Invite doctor** or **Invite assistant**.
-3. Tell the recipient which account to use. They can follow [Accept your first invitation](../tutorials/accept-an-invitation.md).
-4. Return to the staff list after acceptance to confirm that the membership is **Active**. For doctors, use **Manage** to check the name shown to staff and the **Treat patients** setting.
+1. Open **Manage staff** and enter the recipient's Google email.
+2. Select **Invite doctor** and tell the recipient which account to use. They can follow [Accept your first invitation](../tutorials/accept-an-invitation.md).
+3. After acceptance, use **Manage** to check the name shown to staff and the **Treat patients** setting.
 
-## Set up capture assignments
+## Manage assistant access
 
-Open **Hospital settings** to set the workspace's default treating doctor when that option is available. For OPDs, camps, and scheduled rotations, open **OPDs, camps and rotations** and configure the assignments for your hospital. Eligible assignments appear on the capture form.
+Open **Manage access** from the main homepage or the hospital workspace. Paste an Excel email column (or a list of email addresses), select the batch, and enter the reason for the invitation. Workspace invitations expire after seven days. An assistant receives 365 days of submission access on accepting the invitation. Existing memberships and pending invitations retain their access dates. To reissue an expired or revoked invitation, select the reissue option when submitting the roster.
 
-## Change or remove access
+Filter by batch, select assistants or pending invitations, and enter a reason to revoke the selected access. Use **Manage** beside an individual assistant to change their batch, access status or expiry. Anand administrators with original grant permissions also have the **Original capture grants** view, which manages their existing one-year grants through the same screen. If an assistant has both access types, revoke both grants when removing all submission access.
 
-Open **Manage** beside a staff member to update their access. Use **Revoke invitation** for an invitation they have yet to accept. A suspended membership can be deleted when eligible. Memberships linked to clinical or rotation history remain suspended.
+## Set up treatment sites and the default doctor
+
+Use the **Change default doctor** link in **Manage staff**, or open **Hospital settings**, to set the default treating doctor. Selecting yourself as the default treating doctor enables **My visits** on the main homepage when clinical access is available. Hospital-wide records are under **Organization Records**.
+
+Open **Treatment sites** to add Peripheral OPDs and Camp sites. Hospital (Central OPD) is the default. Eligible submitters can choose any active site and any active treating doctor.
+
+## Change or remove staff access
+
+Open **Manage** beside a staff member to update their access. Use the pending invitation controls to revoke an invitation before acceptance. A suspended workspace membership can be deleted when eligible. Memberships linked to clinical or rotation history remain suspended.

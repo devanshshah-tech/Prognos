@@ -5,7 +5,7 @@ class ClinicalPrivacyMiddleware:
     def __call__(self, request):
         response = self.get_response(request)
         if request.path.startswith(('/submit-patient-details/', '/doctor/', '/photos/', '/admin/',
-                                    '/workspaces/', '/platform/', '/accounts/')):
+                                    '/workspaces/', '/platform/', '/accounts/', '/assistant-access/')):
             response['Cache-Control'] = 'no-store, private'
             response['Pragma'] = 'no-cache'
             response['X-Robots-Tag'] = 'noindex, nofollow'

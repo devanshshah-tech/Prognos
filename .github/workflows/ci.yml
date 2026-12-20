@@ -35,7 +35,7 @@ jobs:
       - run: python manage.py collectstatic --noinput
       - run: node --check static/users/camera.js
       - run: node --check static/users/photo_viewer.js
-      - run: node --test tests/camera.test.cjs tests/photo_viewer.test.cjs tests/comparison.test.cjs tests/theme.test.cjs
+      - run: node --test tests/camera.test.cjs tests/photo_viewer.test.cjs tests/comparison.test.cjs tests/theme.test.cjs tests/assistant_access.test.cjs
   postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 12

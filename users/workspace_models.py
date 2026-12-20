@@ -22,6 +22,10 @@ def invitation_expiry():
     return timezone.now() + timedelta(days=7)
 
 
+def assistant_capture_expiry():
+    return timezone.now() + timedelta(days=365)
+
+
 class Hospital(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=150)
@@ -62,6 +66,8 @@ class HospitalMembership(models.Model):
     can_treat = models.BooleanField(default=False)
     review_all = models.BooleanField(default=False)
     clinical_name = models.CharField(max_length=150, blank=True)
+    capture_expires_at = models.DateTimeField(default=assistant_capture_expiry)
+    assistant_batch = models.CharField(max_length=9, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['hospital', 'user'], name='one_membership_per_hospital')]
@@ -77,6 +83,7 @@ class HospitalInvitation(models.Model):
     role = models.CharField(max_length=12, choices=HospitalMembership.Role.choices)
     expires_at = models.DateTimeField(default=invitation_expiry)
     revoked_at = models.DateTimeField(null=True, blank=True)
+    assistant_batch = models.CharField(max_length=9, blank=True)
     accepted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
                                     null=True, blank=True, related_name='+')
 

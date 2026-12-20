@@ -1,0 +1,94 @@
+{% extends 'workspaces/base.html' %}
+{% load static %}
+{% block title %}Manage access{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Manage assistant access</h1>
+  {% if hospital and legacy_available %}
+    <nav class="actions" aria-label="Access type">
+      <a class="button{% if not legacy %} secondary{% endif %}" href="{% url 'hospital_assistant_access' hospital.pk %}?scope=legacy"{% if legacy %} aria-current="page"{% endif %}>Original capture grants</a>
+      <a class="button{% if legacy %} secondary{% endif %}" href="{% url 'hospital_assistant_access' hospital.pk %}"{% if not legacy %} aria-current="page"{% endif %}>Workspace assistants</a>
+    </nav>
+    <p>If an assistant has both types of access, revoke each grant in its corresponding view.</p>
+  {% endif %}
+  {% if can_invite %}
+    <h2>Invite assistants</h2>
+    <p>Paste an email column from Excel or a list of addresses. Existing access is kept.</p>
+    {% if legacy %}
+      <p>New grants last one calendar year. Assistants can sign in with their authorized Google account.</p>
+    {% else %}
+      <p>Invitations are valid for seven days. Once accepted, assistants have submission access for 365 days.</p>
+    {% endif %}
+    <form method="post" action="{{ access_url }}">{% csrf_token %}
+      <input type="hidden" name="action" value="invite">
+      {{ invite_form.as_p }}
+      <button>Invite assistants</button>
+    </form>
+  {% endif %}
+</section>
+<section class="card">
+  <h2>Assistant access</h2>
+  {% if batches %}<form method="get" class="actions">
+    {% if legacy and hospital %}<input type="hidden" name="scope" value="legacy">{% endif %}
+    <label for="batch-filter">Filter by batch</label>
+    <select id="batch-filter" name="batch"><option value="">All batches</option>
+      {% for batch in batches %}<option value="{{ batch }}"{% if batch == selected_batch %} selected{% endif %}>{{ batch }}</option>{% endfor %}
+    </select><button class="secondary">Apply filter</button>
+  </form>{% endif %}
+  <form method="post" action="{{ access_url }}">{% csrf_token %}
+    <input type="hidden" name="action" value="revoke">
+    {{ revoke_form.non_field_errors }}
+    {{ revoke_form.grants.errors }}{{ revoke_form.members.errors }}{{ revoke_form.invitations.errors }}
+    <div class="access-table-wrap">
+      <table class="access-table">
+        <thead><tr><th scope="col"><input type="checkbox" data-select-access="{% if legacy %}grants{% else %}members{% endif %}" aria-label="Select all displayed assistants"></th><th scope="col">Assistant</th><th scope="col">Batch</th><th scope="col">Status</th><th scope="col">Access expires</th><th scope="col">Manage</th></tr></thead>
+        <tbody>
+          {% if legacy %}
+            {% for grant in grants %}
+              <tr>
+                <td>{% if not grant.revoked %}<input type="checkbox" name="grants" value="{{ grant.pk }}" aria-label="Select {{ grant.email }}"{% if grant.pk|stringformat:"s" in revoke_form.grants.value %} checked{% endif %}>{% endif %}</td>
+                <td>{{ grant.email }}</td><td>{{ grant.batch }}</td>
+                <td>{% if grant.revoked %}Revoked{% elif grant.expires_at <= now %}Expired{% elif grant.starts_at > now %}Scheduled{% else %}Active{% endif %}</td>
+                <td>{{ grant.expires_at|date:'d M Y, H:i' }}</td>
+                <td>{% if hospital %}<a href="{% url 'hospital_legacy_grant_edit' hospital.pk grant.pk %}">Manage</a>{% else %}<a href="{% url 'legacy_grant_edit' grant.pk %}">Manage</a>{% endif %}</td>
+              </tr>
+            {% empty %}<tr><td colspan="6">No assistant access grants.</td></tr>{% endfor %}
+          {% else %}
+            {% for person in members %}
+              <tr>
+                <td>{% if person.active %}<input type="checkbox" name="members" value="{{ person.pk }}" aria-label="Select {{ person.user.email }}"{% if person.pk|stringformat:"s" in revoke_form.members.value %} checked{% endif %}>{% endif %}</td>
+                <td>{{ person.user.email }}</td><td>{{ person.assistant_batch|default:'—' }}</td>
+                <td>{% if not person.active %}Suspended{% elif person.capture_expires_at <= now %}Expired{% else %}Active{% endif %}</td>
+                <td>{{ person.capture_expires_at|date:'d M Y, H:i' }}</td>
+                <td><a href="{% url 'hospital_staff_edit' hospital.pk person.pk %}">Manage</a></td>
+              </tr>
+            {% empty %}<tr><td colspan="6">No assistant memberships.</td></tr>{% endfor %}
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+    {% if not legacy %}
+      <h2>Invitations</h2>
+      <div class="access-table-wrap">
+        <table class="access-table">
+          <thead><tr><th scope="col"><input type="checkbox" data-select-access="invitations" aria-label="Select all displayed invitations"></th><th scope="col">Email address</th><th scope="col">Batch</th><th scope="col">Status</th><th scope="col">Invitation expires</th></tr></thead>
+          <tbody>
+            {% for invitation in invitations %}
+              <tr><td>{% if not invitation.revoked_at and invitation.expires_at > now %}<input type="checkbox" name="invitations" value="{{ invitation.pk }}" aria-label="Select {{ invitation.email }} invitation"{% if invitation.pk|stringformat:"s" in revoke_form.invitations.value %} checked{% endif %}>{% endif %}</td>
+                <td>{{ invitation.email }}</td><td>{{ invitation.assistant_batch|default:'—' }}</td>
+                <td>{% if invitation.revoked_at %}Revoked{% elif invitation.expires_at <= now %}Expired{% else %}Pending{% endif %}</td>
+                <td>{{ invitation.expires_at|date:'d M Y, H:i' }}</td></tr>
+            {% empty %}<tr><td colspan="5">No invitations.</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+    <fieldset class="access-actions"><legend>Revoke selected access</legend>
+      <p>Selected grants, memberships or pending invitations will lose access immediately.</p>
+      {{ revoke_form.reason.as_field_group }}
+      <button class="secondary">Revoke selected</button>
+    </fieldset>
+  </form>
+</section>
+<script src="{% static 'users/assistant_access.js' %}" defer></script>
+{% endblock %}

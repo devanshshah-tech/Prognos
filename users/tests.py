@@ -349,8 +349,9 @@ class ClinicalWorkflowTests(TestCase):
         self.doctor.user_permissions.clear()
         self.assertEqual(self.client.get(url).status_code, 403)
 
-    def test_original_anand_capture_only_allows_the_visiting_doctor_to_use_tf(self):
-        from .case_numbers import ANAND, TF
+    def test_original_anand_capture_allows_any_active_doctor_at_foundation(self):
+        from .case_numbers import ANAND
+        from .models import HospitalEvent
         hospital = Hospital.objects.create(name='Synthetic Anand', legacy_capture_location=ANAND)
         other_hospital = Hospital.objects.create(name='Synthetic other')
         visiting = HospitalMembership.objects.create(hospital=hospital, user=self.doctor, google_subject='visit-doctor',
@@ -363,34 +364,26 @@ class ClinicalWorkflowTests(TestCase):
         hospital.default_doctor = visiting
         hospital.legacy_tf_doctor = visiting
         hospital.save(update_fields=['default_doctor', 'legacy_tf_doctor'])
+        site = HospitalEvent.objects.create(hospital=hospital, name='Tribhuvandas Foundation', kind='opd')
         url = reverse('submit_patient_details')
         page = self.client.get(url)
         self.assertEqual(page.context['form'].initial['treating_doctor'], visiting.pk)
-        self.assertContains(page, 'This visit is at Tribhuvandas Foundation')
-        self.assertContains(page, 'Leave unticked for Anand Hospital.')
+        self.assertContains(page, 'Tribhuvandas Foundation')
+        self.assertContains(page, 'Hospital (Central OPD)')
         self.assertContains(page, 'Dr. Other')
         self.assertNotContains(page, 'Dr. Outside')
 
-        rejected = self.client.post(url, submission(treating_doctor=another.pk, tf_shift=True,
-                                                    patient_images=synthetic_photo()))
-        self.assertContains(rejected, 'Tribhuvandas Foundation is available only for the authorized treating doctor.')
-        self.assertContains(rejected, f'data-doctor-id="{visiting.pk}" hidden')
-        self.assertFalse(Visit.objects.exists())
         self.assertContains(self.client.post(url, submission(treating_doctor=foreign.pk, patient_images=synthetic_photo())),
                             'Select a valid choice')
         self.assertFalse(Visit.objects.exists())
-        self.assertEqual(self.client.post(url, submission(treating_doctor=another.pk, patient_images=synthetic_photo()),
-                                         HTTP_ACCEPT='application/json').status_code, 201)
-        self.assertEqual(self.client.post(url, submission(treating_doctor=visiting.pk, tf_shift=True,
+        self.assertEqual(self.client.post(url, submission(treating_doctor=another.pk, treatment_site=site.pk,
                                          patient_images=synthetic_photo()), HTTP_ACCEPT='application/json').status_code, 201)
-        self.assertTrue(Visit.objects.filter(patient__location=ANAND, treating_doctor=another).exists())
-        self.assertTrue(Visit.objects.filter(patient__location=TF, treating_doctor=visiting).exists())
+        self.assertEqual(self.client.post(url, submission(treating_doctor=visiting.pk, treatment_site=site.pk,
+                                         patient_images=synthetic_photo()), HTTP_ACCEPT='application/json').status_code, 201)
+        self.assertEqual(Visit.objects.filter(patient__location=ANAND, event=site).count(), 2)
+        self.assertEqual(Patient.objects.count(), 1)
         self.client.force_login(self.doctor)
-        self.assertNotContains(self.client.get(url), 'This visit is at Tribhuvandas Foundation')
-        self.assertContains(self.client.post(url, submission(treating_doctor=visiting.pk, tf_shift=True,
-                            patient_images=synthetic_photo())),
-                            'Tribhuvandas Foundation is available only for the authorized treating doctor.')
-        self.assertEqual(Visit.objects.filter(patient__location=TF).count(), 1)
+        self.assertContains(self.client.get(url), 'Tribhuvandas Foundation')
 
     def test_recent_visits_today_uses_india_midnight_and_latest_first(self):
         from .case_numbers import TF
@@ -560,7 +553,7 @@ class ClinicalWorkflowTests(TestCase):
         first, second = self.create_visit(), self.create_visit()
         self.client.force_login(self.doctor)
         filters = {'patient_id': '1', 'location': '', 'name_of_patient': 'Synthetic',
-                   'opd_number': 'OPD-1', 'case_year': '2026', 'diagnosis': 'injury', 'doctor': ''}
+                   'opd_number': 'OPD-1', 'case_year': '2026', 'diagnosis': 'injury', 'doctor': '', 'treatment_site': 'central'}
         search_url = reverse('doctor_search')
         compare_url = reverse('comparison')
         search = self.client.post(search_url, filters)
@@ -599,7 +592,7 @@ class ClinicalWorkflowTests(TestCase):
         self.assertContains(details, 'Back to search results')
         self.assertContains(details, 'name="patient_id" value="1"')
         restored = {field.html_name: field.value() for field in details.context['return_search_form']}
-        self.assertEqual(restored, filters)
+        self.assertEqual(restored, {**filters, 'treatment_site': ''})
         self.assertEqual(list(self.client.post(search_url, restored).context['visits']), [visit])
 
         carried = {field.html_name: field.value() for field in details.context['comparison_search_form']}

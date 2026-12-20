@@ -6,8 +6,9 @@
   <h1>{{ visit.details.name_of_patient }}</h1>
   <p>UHID / Case No.: {{ visit.patient.patient_id }} &middot; {% if show_locations %}{{ visit.patient.get_location_display }}{% else %}{{ hospital.name }}{% endif %} &middot; Visit {{ visit.visit_number }}</p>
   <p>{{ visit.created_at|date:'d M Y' }} ({{ hospital.time_zone|default:"India time" }})</p>
+  <p>Treatment site: {{ opened_visit.treatment_site_name }}</p>
   {% if opened_visit.treating_doctor %}
-    <p>{% if opened_visit.event %}{{ opened_visit.event.name }} &middot; {% endif %}Treating doctor: {{ opened_visit.treating_doctor }}</p>
+    <p>Treating doctor: {{ opened_visit.treating_doctor }}</p>
   {% endif %}
   <div class="actions">
     {% if recent_url %}<a class="button secondary" href="{{ recent_url }}">Back to recent visits</a>{% endif %}

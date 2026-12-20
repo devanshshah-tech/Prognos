@@ -1,13 +1,14 @@
 {% extends 'workspaces/base.html' %}
-{% block title %}{% if assistants %}Manage access{% else %}Manage staff{% endif %} | {{ hospital.name }}{% endblock %}
+{% block title %}Manage staff | {{ hospital.name }}{% endblock %}
 {% block content %}
 <section class="card">
-  <h1>{% if assistants %}Manage assistant access{% else %}Manage staff{% endif %}</h1>
-  <form method="post">{% csrf_token %}{{ form.as_p }}<button>{% if assistants %}Invite assistant{% else %}Invite doctor{% endif %}</button></form>
+  <h1>Manage staff</h1>
+  {% if owner %}<p>Default treating doctor: {{ hospital.default_doctor|default:"Unselected" }}. <a href="{% url 'hospital_settings' hospital.pk %}">Change default doctor</a></p>{% endif %}
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button>Invite doctor</button></form>
   <p>Ask the recipient to sign in with the invited Google account and accept in Hospital workspaces.</p>
 </section>
 <section class="card">
-  <h2>{% if assistants %}Assistants{% else %}Staff{% endif %}</h2>
+  <h2>Staff</h2>
   {% for person in staff %}
     <p>{{ person }} &middot; {{ person.get_role_display }} &middot; {{ person.active|yesno:"Active,Suspended" }}
       <a href="{% url 'hospital_staff_edit' hospital.pk person.pk %}">Manage</a></p>

@@ -1,36 +1,20 @@
 {% extends 'workspaces/base.html' %}
-{% block title %}OPDs, camps and rotations{% endblock %}
+{% block title %}Treatment sites{% endblock %}
 {% block content %}
 <section class="card">
-  <h1>OPDs, camps and rotations</h1>
+  <h1>Treatment sites</h1>
   <div class="actions">
-    <a class="button" href="{% url 'add_hospital_event' hospital.pk %}">Add OPD or camp</a>
-    <a class="button secondary" href="{% url 'add_hospital_site' hospital.pk %}">Add site</a>
-    <a class="button secondary" href="{% url 'add_hospital_assignment' hospital.pk %}">Add rotation</a>
+    <a class="button" href="{% url 'add_hospital_event' hospital.pk %}">Add treatment site</a>
   </div>
+  <p>Hospital (Central OPD) &middot; Default</p>
   {% for event in events %}
-    <p>{{ event.name }} &middot; {{ event.get_kind_display }}{% if event.site %} &middot; {{ event.site }}{% endif %}</p>
+    <p>{{ event.name }} &middot; {% if event.kind == "opd" %}Peripheral OPD{% else %}Camp site{% endif %}</p>
     {% if event.archived %}<p>Archived</p>{% else %}
       <a href="{% url 'edit_hospital_event' hospital.pk event.pk %}">Edit</a>
       <form method="post" action="{% url 'archive_hospital_event' hospital.pk event.pk %}">{% csrf_token %}
         <button class="secondary">Archive</button>
       </form>
     {% endif %}
-  {% empty %}<p>No events yet.</p>{% endfor %}
-</section>
-<section class="card">
-  <h2>Rotations</h2>
-  {% load tz %}
-  {% timezone hospital.time_zone %}
-  {% for assignment in assignments %}
-    <p>{{ assignment }}{% if assignment.assistant %} &middot; {{ assignment.assistant }}{% endif %}
-      &middot; {{ assignment.starts_at|date:"d M Y, H:i" }} – {{ assignment.ends_at|date:"d M Y, H:i" }}</p>
-    {% if not assignment.revoked_at %}
-      <form method="post" action="{% url 'end_hospital_assignment' hospital.pk assignment.pk %}">
-        {% csrf_token %}<button class="secondary">End rotation</button>
-      </form>
-    {% endif %}
-  {% empty %}<p>No rotations yet.</p>{% endfor %}
-  {% endtimezone %}
+  {% empty %}<p>No additional treatment sites yet.</p>{% endfor %}
 </section>
 {% endblock %}
