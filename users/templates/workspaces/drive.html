@@ -5,8 +5,9 @@
   <h1>Photo storage</h1>
   {% if hospital.legacy_drive_authorized %}
     <p><strong>Google Drive is authorized</strong> for this hospital&rsquo;s existing patient records.</p>
+    {% if original_storage_email %}<p>Existing storage Google account &middot; {{ original_storage_email }}</p>{% endif %}
     {% if uses_original_storage %}
-      <p>This hospital uses its centrally managed Google Drive for patient photographs. Contact the platform administrator for connection maintenance.</p>
+      <p>This hospital uses its existing Google Drive connection for patient photographs. Reauthorization requires the original storage account through the server storage setup.</p>
     {% else %}
       <p>Existing-record authorization is managed centrally. Workspace uploads use a separate connection.</p>
     {% endif %}
@@ -27,7 +28,7 @@
       </form>
       {% if connection.state == 'connected' %}<p class="helptext">Use reconnection if you need to renew Google Drive authorization.</p>{% endif %}
     {% else %}
-      <p>Connection maintenance is currently unavailable. Contact the platform administrator.</p>
+      <p>Workspace OAuth is not configured. Reconnection is currently unavailable.</p>
     {% endif %}
   {% elif not uses_original_storage %}
     {% if hospital.legacy_drive_authorized %}
@@ -42,7 +43,7 @@
         <button>Connect Google Drive</button>
       </form>
     {% else %}
-      <p>Connection setup is currently unavailable. Contact the platform administrator.</p>
+      <p>Workspace OAuth is not configured. Connection setup is currently unavailable.</p>
     {% endif %}
   {% endif %}
 </section>

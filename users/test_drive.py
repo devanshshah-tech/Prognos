@@ -1,7 +1,12 @@
-from io import BytesIO
+from io import BytesIO, StringIO
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 
 from django.core.files.base import ContentFile
+from django.core.management import call_command, CommandError
 from django.test import SimpleTestCase, override_settings
 from django.core.exceptions import SuspiciousFileOperation
 
@@ -69,3 +74,65 @@ class DriveStorageTests(SimpleTestCase):
                 self.storage.delete('drive/unmarked')
             with self.assertRaises(DriveStorageError):
                 self.storage._reference('photos/legacy.jpg')
+
+
+@override_settings(DRIVE_STORAGE_OWNER_EMAIL='synthetic-owner@example.test',
+                   DRIVE_LOCATION_FOLDER_IDS={'AnandHospital': 'synthetic-location'})
+class OriginalDriveReconnectTests(SimpleTestCase):
+    def test_reconnect_verifies_original_root_and_keeps_prior_token_on_failure(self):
+        with TemporaryDirectory() as path, override_settings(BASE_DIR=Path(path)), patch.dict(os.environ, {
+            'DRIVE_ROOT_FOLDER_ID': 'synthetic-root',
+        }):
+            directory = Path(path) / '.secrets'
+            directory.mkdir()
+            (directory / 'drive-client.json').write_text(json.dumps({'installed': {
+                'auth_uri': 'https://accounts.google.com/o/oauth2/auth',
+                'token_uri': 'https://oauth2.googleapis.com/token',
+            }}))
+            token = directory / 'drive-token.json'
+            token.write_text('synthetic-prior')
+            command = 'users.management.commands.connect_drive'
+            with patch(command + '.InstalledAppFlow.from_client_config') as flow, \
+                    patch(command + '.AuthorizedSession') as authorized, \
+                    patch(command + '.PrivateDriveStorage._request') as request, \
+                    patch(command + '.PrivateDriveStorage._create') as create:
+                credentials = flow.return_value.run_local_server.return_value
+                credentials.refresh_token = 'synthetic-refresh'
+                credentials.to_json.return_value = 'synthetic-replacement'
+                identity = authorized.return_value.__enter__.return_value.get.return_value
+                identity.json.return_value = {'email': 'synthetic-owner@example.test', 'email_verified': True}
+                with self.assertRaises(CommandError):
+                    call_command('connect_drive', expected_email='wrong@example.test', reconnect=True)
+                flow.assert_not_called()
+                root = MagicMock()
+                root.__enter__.return_value = root
+                root.json.return_value = {'ownedByMe': True, 'shared': True,
+                                          'mimeType': 'application/vnd.google-apps.folder'}
+                request.return_value = root
+                with self.assertRaises(CommandError):
+                    call_command('connect_drive', expected_email='synthetic-owner@example.test', reconnect=True)
+                self.assertEqual(token.read_text(), 'synthetic-prior')
+                create.assert_not_called()
+
+                root.json.return_value['shared'] = False
+                location = MagicMock()
+                location.__enter__.return_value = location
+                location.json.return_value = {**root.json.return_value, 'parents': ['synthetic-root']}
+                created = MagicMock()
+                created.__enter__.return_value = created
+                cleanup = MagicMock()
+                cleanup.__enter__.return_value = cleanup
+
+                def create_sample(session, metadata, sample):
+                    self.assertEqual(metadata['parents'], ['synthetic-root'])
+                    created.content = sample
+                    return 'synthetic-verification'
+
+                create.side_effect = create_sample
+                request.side_effect = [root, location, created, cleanup]
+                call_command('connect_drive', expected_email='synthetic-owner@example.test',
+                             reconnect=True, stdout=StringIO())
+                self.assertEqual(token.read_text(), 'synthetic-replacement')
+                self.assertIn('synthetic-root', (Path(path) / '.env.local').read_text())
+                self.assertEqual(create.call_count, 1)
+                self.assertEqual(request.call_args_list[-1].args[1], 'DELETE')

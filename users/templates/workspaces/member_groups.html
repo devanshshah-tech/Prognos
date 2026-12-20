@@ -1,0 +1,17 @@
+<section class="card">
+  <h2>Members &amp; access</h2>
+  {% for group in member_groups %}
+    <h3>{{ group.label }}</h3>
+    {% if group.rows %}
+      <div class="access-table-wrap"><table>
+        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Access expiry</th></tr></thead>
+        <tbody>
+        {% for row in group.rows %}
+          <tr><td>{{ row.name|default:"-" }}</td><td>{{ row.email }}</td><td>{{ row.role }}</td>
+            <td>{{ row.status }}</td><td>{{ row.expires|date:"j M Y, H:i T"|default:"-" }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+    {% else %}<p>No members or invitations.</p>{% endif %}
+  {% endfor %}
+</section>

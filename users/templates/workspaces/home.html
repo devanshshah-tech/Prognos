@@ -6,7 +6,8 @@
   {% if from_platform and can_review_visits %}<p>Read-only clinical access</p>{% endif %}
   {% if manage_staff %}<a href="{% url 'index' %}">Back to home</a>{% endif %}
   <div class="actions">
-    {% if from_platform %}<a class="button secondary" href="{% url 'platform_hospitals' %}">Back to manage hospitals</a>{% endif %}
+    {% if from_platform %}<a class="button secondary" href="{% url 'platform_hospitals' %}">Back to manage hospitals</a>
+    <a class="button secondary" href="{% url 'platform_hospital_access' hospital.pk %}#administrators">Manage hospital administrators</a>{% endif %}
     {% if choose_hospital %}<a class="button secondary" href="{% url 'workspace_list' %}">Choose hospital</a>
     {% elif hospital_invitations %}<a class="button secondary" href="{% url 'workspace_list' %}">Hospital invitations</a>{% endif %}
     {% if can_capture %}
@@ -27,4 +28,5 @@
     {% endif %}
   </div>
 </section>
+{% if from_platform %}{% include 'workspaces/member_groups.html' %}{% endif %}
 {% endblock %}

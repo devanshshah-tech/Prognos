@@ -31,6 +31,7 @@ class Hospital(models.Model):
     name = models.CharField(max_length=150)
     time_zone = models.CharField(max_length=64, default='Asia/Kolkata', validators=[validate_time_zone])
     active = models.BooleanField(default=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
     logo = models.BinaryField(null=True)
     legacy_drive_authorized = models.BooleanField(default=False)
     legacy_capture_location = models.CharField(max_length=32, choices=LOCATION_CHOICES,
@@ -39,6 +40,16 @@ class Hospital(models.Model):
                                        related_name='+')
     legacy_tf_doctor = models.ForeignKey('HospitalMembership', on_delete=models.SET_NULL, null=True, blank=True,
                                          related_name='+')
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(deleted_at__isnull=True) | models.Q(active=False),
+                                              name='deleted_hospital_inactive')]
+
+    @property
+    def status_label(self):
+        if self.deleted_at:
+            return 'Deleted'
+        return 'Active' if self.active else 'Suspended'
 
     def __str__(self):
         return self.name

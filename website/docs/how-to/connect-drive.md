@@ -8,4 +8,4 @@ Open your hospital from **Hospital workspaces**, then select **Photo storage**. 
 
 If you cancel the Google prompt or verification fails, open **Photo storage** and start the flow again. The app preserves the existing connection during a cancelled or failed attempt. If the previous permission was revoked in Google, complete reconnection before relying on the old connection for uploads.
 
-Hospitals using centrally managed Google Drive for patient photographs display their existing authorization and instructions to contact the platform administrator for maintenance. If a separate workspace connection is needed, its status and connection controls appear separately. Only the original workspace storage account can reconnect.
+Hospitals using centrally managed Google Drive for patient photographs display their existing authorization and the original storage account when recorded. Reauthorization requires that account through the existing server storage setup. If a separate workspace connection is needed, its status and connection controls appear separately. Only the original workspace storage account can reconnect.

@@ -8,6 +8,8 @@ Clinical work and administration use separate permissions. An assistant can docu
 
 Sharing gives a colleague access to specific visits, with an expiry date. When the treating doctor shares all current visits, the app grants access to the visits under that doctor's care at that moment. Later visits require their own grant. The app checks access again when someone opens a record, thumbnail, or full photograph.
 
-Platform administration covers hospital provisioning and platform access. A platform administrator with multi-factor authentication can select an enabled hospital to review its records in that hospital's context.
+Platform administration covers hospital provisioning and platform access. A platform administrator with multi-factor authentication can select an enabled hospital to review its records in that hospital's context. **Open hospital workspace** also shows **Members & access**, with names, emails, roles, status and applicable expiration dates. **Manage hospital administrators** lists administrators and their invitations and allows additional invitations, revocation and restoration of suspended administrator access. At least one active administrator must remain when an administrator is revoked.
+
+A suspended workspace can be reactivated or explicitly deleted. Deletion permanently closes workspace access and retains the hospital's patient records, photographs, memberships and audit history.
 
 See [roles and permissions](../reference/roles.md) for the actions available to each role.

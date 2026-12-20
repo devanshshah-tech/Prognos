@@ -19,7 +19,13 @@ From the project root, using the existing virtual environment:
 .venv\Scripts\python.exe manage.py connect_drive --expected-email YOUR-CLINIC-STORAGE-EMAIL
 ```
 
-The command opens a browser and binds a temporary callback to the loopback interface. Select the clinic Workspace account. It checks verified ownership, requests offline access, creates an app-owned private Clinical Records folder, and saves credentials to `.secrets/drive-token.json`. It writes `DRIVE_CREDENTIALS_FILE` and `DRIVE_ROOT_FOLDER_ID` into ignored `.env.local`, leaving `PHOTO_STORAGE` unchanged. No desktop callback is added to the website Web client's redirect URIs. Existing token files are not overwritten; reconnect/rotate explicitly with the operator rather than deleting an active token.
+The command opens a browser and binds a temporary callback to the loopback interface. Select the clinic Workspace account. It checks verified ownership, requests offline access, creates an app-owned private Clinical Records folder, and saves credentials to `.secrets/drive-token.json`. It writes `DRIVE_CREDENTIALS_FILE`, `DRIVE_ROOT_FOLDER_ID` and the verified `DRIVE_STORAGE_OWNER_EMAIL` into ignored `.env.local`, leaving `PHOTO_STORAGE` unchanged. No desktop callback is added to the website Web client's redirect URIs. Initial setup refuses an existing root or credential. To reauthorize existing storage, retain the configured root and location IDs and use the original Desktop OAuth client and storage account.
+
+```powershell
+.venv\Scripts\python.exe manage.py connect_drive --expected-email YOUR-ORIGINAL-STORAGE-EMAIL --reconnect
+```
+
+Reconnection verifies the Google identity, original private root and configured locations, and a synthetic upload/read/delete before replacing the local credential. Keep the verified email in `DRIVE_STORAGE_OWNER_EMAIL` and configure this value on the host if it is available. The original storage owner approves consent in the browser. For Render, update the existing secret file through the deployment storage procedure only after verification; no root, location or photograph IDs change.
 
 Then run:
 

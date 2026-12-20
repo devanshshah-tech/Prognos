@@ -46,6 +46,7 @@ def hospital_drive_settings(request, hospital_id):
         'hospital': owner.hospital,
         'connection': connection,
         'uses_original_storage': uses_original_anand_capture(owner.hospital),
+        'original_storage_email': settings.DRIVE_STORAGE_OWNER_EMAIL if owner.hospital.legacy_drive_authorized else '',
         'drive_configured': configured(),
         'can_reconnect': bool(connection and connection.google_subject == owner.google_subject),
     })

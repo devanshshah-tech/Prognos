@@ -1,4 +1,4 @@
 {% extends 'base_entrance.html' %}
 {% block branding %}
-{% if hospital %}{% include 'workspaces/branding.html' %}{% endif %}
+{% if hospital and hospital.active %}{% include 'workspaces/branding.html' %}{% endif %}
 {% endblock %}

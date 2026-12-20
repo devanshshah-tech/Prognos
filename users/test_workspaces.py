@@ -770,7 +770,8 @@ class HospitalWorkspaceTests(TestCase):
         self.assertContains(connected, 'Connected')
         self.assertNotContains(connected, 'Google Drive has not been authorized')
 
-    @override_settings(PHOTO_STORAGE='drive', DRIVE_LOCATION_FOLDER_IDS={'AnandHospital': 'synthetic-folder'})
+    @override_settings(PHOTO_STORAGE='drive', DRIVE_LOCATION_FOLDER_IDS={'AnandHospital': 'synthetic-folder'},
+                       DRIVE_STORAGE_OWNER_EMAIL='synthetic-storage@example.test')
     @patch('users.workspace_drive_views.configured', return_value=True)
     def test_photo_storage_actions_follow_active_storage_and_connection_state(self, configured_mock):
         Hospital.objects.filter(pk=self.anand.pk).update(
@@ -779,7 +780,9 @@ class HospitalWorkspaceTests(TestCase):
         url = reverse('hospital_drive_settings', args=[self.anand.pk])
         central = self.client.get(url)
         self.assertContains(central, 'Google Drive is authorized')
-        self.assertContains(central, 'centrally managed Google Drive')
+        self.assertContains(central, 'existing Google Drive connection')
+        self.assertContains(central, 'synthetic-storage@example.test')
+        self.assertNotContains(central, 'Contact the platform administrator')
         self.assertNotContains(central, reverse('begin_drive_connection', args=[self.anand.pk]))
 
         self.login(self.other_owner, mfa=True)
@@ -950,6 +953,106 @@ class HospitalWorkspaceTests(TestCase):
         role.active = False
         role.save(update_fields=['active'])
         self.assertEqual(self.client.get(thumbnail).status_code, 404)
+
+    def test_platform_member_hierarchy_is_scoped_and_read_only(self):
+        operator = self.user('hierarchy-platform', mfa=True)
+        PlatformAdministrator.objects.create(email=operator.email, google_subject='subject-hierarchy-platform')
+        doctor = self.member(self.anand, self.user('hierarchy-doctor'), 'doctor')
+        assistant = self.member(self.anand, self.user('hierarchy-assistant'), 'assistant',
+                                capture_expires_at=timezone.now()-timedelta(days=1))
+        suspended = self.member(self.anand, self.user('hierarchy-suspended'), 'doctor', active=False)
+        invite = HospitalInvitation.objects.create(hospital=self.anand, email='hierarchy-invited@example.test',
+                                                  role='owner')
+        home = reverse('hospital_home', args=[self.anand.pk])
+        self.login(operator, mfa=True)
+        response = self.client.get(home)
+        self.assertContains(response, 'Members &amp; access')
+        for address in (self.owner.email, doctor.user.email, assistant.user.email, suspended.user.email, invite.email):
+            self.assertContains(response, address)
+        self.assertContains(response, 'Expired')
+        self.assertContains(response, 'Suspended')
+        self.assertContains(response, 'Invited')
+        self.assertNotContains(response, self.other_owner.email)
+        grant = AssistantAccess.objects.create(email='synthetic-original-grant@example.test', reason='Synthetic test')
+        self.assertNotContains(response, grant.email)
+        Hospital.objects.filter(pk=self.anand.pk).update(legacy_capture_location='AnandHospital')
+        self.assertContains(self.client.get(home), grant.email)
+        self.assertNotContains(self.client.get(reverse('hospital_home', args=[self.other.pk])), grant.email)
+        self.login(self.owner, mfa=True)
+        self.assertNotContains(self.client.get(home), 'Members &amp; access')
+        self.assertEqual(self.client.get(reverse('platform_hospital_access', args=[self.anand.pk])).status_code, 403)
+
+    def test_platform_owner_management_preserves_last_active_owner_and_other_roles(self):
+        operator = self.user('owner-platform', mfa=True)
+        PlatformAdministrator.objects.create(email=operator.email, google_subject='subject-owner-platform')
+        original = self.anand.memberships.get(user=self.owner)
+        other = self.member(self.anand, self.user('second-owner'), 'owner')
+        doctor = self.member(self.anand, self.user('owner-management-doctor'), 'doctor')
+        self.login(operator, mfa=True)
+        url = reverse('platform_hospital_access', args=[self.anand.pk])
+        self.assertContains(self.client.get(url), 'Manage hospital administrators')
+        self.assertContains(self.client.post(url, {'action':'invite', 'owner_email':doctor.user.email}),
+                            'already has a membership')
+        pending_doctor = HospitalInvitation.objects.create(hospital=self.anand, email='pending-doctor@example.test',
+                                                           role='doctor')
+        self.assertContains(self.client.post(url, {'action':'invite', 'owner_email':pending_doctor.email}),
+                            'different role')
+        self.assertRedirects(self.client.post(url, {'action':'invite', 'owner_email':'additional-owner@example.test'}),
+                             reverse('platform_hospitals'))
+        pending = HospitalInvitation.pending().get(hospital=self.anand, email='additional-owner@example.test')
+        self.assertEqual(self.client.post(url, {'action':'revoke_invitation', 'invitation_id':pending.pk}).status_code, 302)
+        pending.refresh_from_db()
+        self.assertIsNotNone(pending.revoked_at)
+        self.assertEqual(self.client.post(url, {'action':'revoke_owner', 'member_id':doctor.pk}).status_code, 404)
+        self.assertEqual(self.client.post(url, {'action':'revoke_owner', 'member_id':self.other.memberships.get().pk}).status_code, 404)
+        owner_client = self.login(self.owner, mfa=True, client=Client())
+        self.assertEqual(self.client.post(url, {'action':'revoke_owner', 'member_id':original.pk}).status_code, 302)
+        original.refresh_from_db()
+        self.assertFalse(original.active)
+        self.assertEqual(owner_client.get(reverse('hospital_home', args=[self.anand.pk])).status_code, 404)
+        self.assertEqual(self.client.post(url, {'action':'revoke_owner', 'member_id':other.pk}).status_code, 302)
+        other.refresh_from_db()
+        self.assertTrue(other.active)
+        self.assertEqual(self.client.post(url, {'action':'restore_owner', 'member_id':original.pk}).status_code, 302)
+        original.refresh_from_db()
+        self.assertTrue(original.active)
+        self.assertTrue(AuditEvent.objects.filter(hospital=self.anand, action='hospital_owner_revoked').exists())
+
+    def test_platform_delete_requires_suspension_confirmation_and_retains_records(self):
+        operator = self.user('delete-platform', mfa=True)
+        PlatformAdministrator.objects.create(email=operator.email, google_subject='subject-delete-platform')
+        doctor = self.member(self.anand, self.user('delete-doctor'), 'doctor')
+        patient = Patient.objects.create(hospital=self.anand, patient_id='000001')
+        visit = Visit.objects.create(patient=patient, treating_doctor=doctor, submitted_by=doctor.user,
+            case_year='2026', consent_confirmed=True, visit_number=1, details={'name_of_patient':'Synthetic retained'})
+        photo = Photo.objects.create(visit=visit, image='drive/synthetic', thumbnail=b'synthetic', size_bytes=9)
+        invite = HospitalInvitation.objects.create(hospital=self.anand, email='delete-invite@example.test', role='owner')
+        self.login(operator, mfa=True)
+        url = reverse('platform_hospital_access', args=[self.anand.pk])
+        home = reverse('hospital_home', args=[self.anand.pk])
+        doctor_client = self.login(doctor.user, client=Client())
+        self.assertEqual(self.client.post(url, {'action':'delete', 'confirm_delete':self.anand.pk}).status_code, 400)
+        self.assertRedirects(self.client.post(url, {'action':'suspend'}), reverse('platform_hospitals'))
+        self.assertEqual(doctor_client.get(home).status_code, 404)
+        self.assertContains(self.client.get(url), 'Delete workspace')
+        self.assertEqual(self.client.post(url, {'action':'delete'}).status_code, 400)
+        self.assertRedirects(self.client.post(url, {'action':'reactivate'}), reverse('platform_hospitals'))
+        self.assertEqual(doctor_client.get(home).status_code, 200)
+        self.client.post(url, {'action':'suspend'})
+        self.assertRedirects(self.client.post(url, {'action':'delete', 'confirm_delete':self.anand.pk}),
+                             reverse('platform_hospitals'))
+        self.anand.refresh_from_db()
+        invite.refresh_from_db()
+        self.assertFalse(self.anand.active)
+        self.assertIsNotNone(self.anand.deleted_at)
+        self.assertIsNotNone(invite.revoked_at)
+        self.assertTrue(Photo.objects.filter(pk=photo.pk, image='drive/synthetic').exists())
+        self.assertTrue(Visit.objects.filter(pk=visit.pk, patient=patient).exists())
+        self.assertEqual(doctor_client.get(reverse('workspace_private_thumbnail', args=[self.anand.pk, photo.pk])).status_code, 404)
+        self.assertEqual(self.client.post(url, {'action':'reactivate'}).status_code, 400)
+        self.assertEqual(self.client.get(home).status_code, 404)
+        self.assertContains(self.client.get(url), 'Deleted')
+        self.assertTrue(AuditEvent.objects.filter(hospital=self.anand, action='hospital_deleted').exists())
 
     def test_visit_and_photo_authorization_is_scoped_and_grants_revoke_immediately(self):
         treating, reviewer = self.user('treating'), self.user('reviewer')

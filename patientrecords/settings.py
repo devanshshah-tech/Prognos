@@ -67,6 +67,7 @@ STATICFILES_DIRS = [BASE_DIR / 'static']
 STORAGES = {'default': {'BACKEND': 'users.storage.PrivateFileStorage'},
     'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'}}
 PHOTO_STORAGE = os.getenv('PHOTO_STORAGE', 'filesystem')
+DRIVE_STORAGE_OWNER_EMAIL = os.getenv('DRIVE_STORAGE_OWNER_EMAIL', '')
 DRIVE_LOCATION_FOLDER_IDS = {name: os.getenv(key, '') for name, key in (
     ('AnandHospital', 'DRIVE_ANAND_FOLDER_ID'), ('TribhuvandasFoundation', 'DRIVE_TF_FOLDER_ID'))}
 if PHOTO_STORAGE == 'drive':

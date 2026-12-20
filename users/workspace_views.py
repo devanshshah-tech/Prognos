@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+from uuid import UUID
 
 from allauth.mfa.utils import is_mfa_enabled
 from allauth.socialaccount.models import SocialAccount
@@ -9,14 +10,14 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Q
 from django.db.models.deletion import ProtectedError
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .models import (
-    AuditEvent, Hospital, HospitalInvitation, HospitalMembership,
+    AssistantAccess, AuditEvent, Hospital, HospitalDriveAttempt, HospitalInvitation, HospitalMembership,
     PlatformAdministrator, Visit, VisitReviewGrant,
 )
 from .workspace_access import (
@@ -30,6 +31,7 @@ from .workspace_forms import (
     OwnerInvitationForm, PlatformInvitationForm, VisitShareForm,
 )
 from .workspace_models import invitation_expiry
+from .case_numbers import ANAND
 
 
 ROLES = HospitalMembership.Role
@@ -228,6 +230,42 @@ def platform_hospitals(request):
         'hospitals': Hospital.objects.defer('logo').order_by('name')})
 
 
+def platform_member_groups(hospital):
+    now = timezone.now()
+    members = list(hospital.memberships.select_related('user').order_by('user__email'))
+    invitations = list(hospital.invitations.filter(accepted_by__isnull=True).order_by('email'))
+    groups = []
+    for label, roles in (
+        ('Hospital administrators and access managers', ADMIN_ROLES),
+        ('Doctors', (ROLES.DOCTOR,)),
+        ('Assistants', (ROLES.ASSISTANT,)),
+    ):
+        rows = []
+        for member in members:
+            if member.role not in roles:
+                continue
+            expires = member.capture_expires_at if member.role == ROLES.ASSISTANT else None
+            status = 'Suspended' if not member.active or not member.user.is_active else (
+                'Expired' if expires and expires <= now else 'Active')
+            rows.append({'name': member.user.get_full_name() or member.clinical_name,
+                         'email': member.user.email, 'role': member.get_role_display(),
+                         'status': status, 'expires': expires})
+        for invite in invitations:
+            if invite.role not in roles:
+                continue
+            status = 'Revoked' if invite.revoked_at else 'Expired' if invite.expires_at <= now else 'Invited'
+            rows.append({'email': invite.email, 'role': invite.get_role_display(),
+                         'status': status, 'expires': invite.expires_at})
+        if ROLES.ASSISTANT in roles and hospital.legacy_capture_location == ANAND:
+            for grant in AssistantAccess.objects.order_by('email'):
+                status = ('Revoked' if grant.revoked else 'Expired' if grant.expires_at <= now
+                          else 'Scheduled' if grant.starts_at > now else 'Active')
+                rows.append({'email': grant.email, 'role': 'Assistant (original capture grant)',
+                             'status': status, 'expires': grant.expires_at})
+        groups.append({'label': label, 'rows': rows})
+    return groups
+
+
 @login_required
 @require_http_methods(['GET', 'POST'])
 def platform_hospital_access(request, hospital_id):
@@ -238,22 +276,93 @@ def platform_hospital_access(request, hospital_id):
     hospital = get_object_or_404(Hospital.objects.defer('logo'), pk=hospital_id)
     action = request.POST.get('action') if request.method == 'POST' else None
     form = OwnerInvitationForm(request.POST if action == 'invite' else None)
-    if action in ('suspend', 'reactivate'):
+    if request.method == 'POST':
         with transaction.atomic():
-            hospital = Hospital.objects.select_for_update().defer('logo').get(pk=hospital_id)
-            active = action == 'reactivate'
-            if hospital.active != active:
-                hospital.active = active
-                hospital.save(update_fields=['active'])
-                audit(request, 'hospital_status_changed', hospital, hospital.pk)
-        return redirect('platform_hospitals')
-    if form.is_valid():
-        with transaction.atomic():
-            hospital = get_object_or_404(Hospital.objects.select_for_update(), pk=hospital_id, active=True)
-            invite = new_invitation(hospital, form.cleaned_data['owner_email'], ROLES.OWNER)
-            audit(request, 'hospital_owner_invited', hospital, invite.pk)
-        return redirect('platform_hospitals')
-    return render(request, 'workspaces/hospital_status.html', {'hospital': hospital, 'form': form})
+            hospital = get_object_or_404(Hospital.objects.select_for_update().defer('logo'), pk=hospital_id)
+            if hospital.deleted_at:
+                return HttpResponseBadRequest('This workspace has been deleted.')
+            if action in ('suspend', 'reactivate'):
+                active = action == 'reactivate'
+                if hospital.active != active:
+                    hospital.active = active
+                    hospital.save(update_fields=['active'])
+                    audit(request, 'hospital_status_changed', hospital, hospital.pk,
+                          details={'active': active})
+                return redirect('platform_hospitals')
+            if action == 'delete':
+                if hospital.active or request.POST.get('confirm_delete') != str(hospital.pk):
+                    return HttpResponseBadRequest('Suspend the workspace and confirm deletion first.')
+                now = timezone.now()
+                hospital.deleted_at = now
+                hospital.save(update_fields=['deleted_at'])
+                hospital.invitations.filter(accepted_by__isnull=True, revoked_at__isnull=True).update(revoked_at=now)
+                HospitalDriveAttempt.objects.filter(hospital=hospital, consumed_at__isnull=True).update(consumed_at=now)
+                audit(request, 'hospital_deleted', hospital, hospital.pk)
+                messages.success(request, 'Workspace deleted. Existing records and photographs have been retained.')
+                return redirect('platform_hospitals')
+            if not hospital.active:
+                return HttpResponseBadRequest('Reactivate the workspace before managing administrators.')
+            if action == 'invite' and form.is_valid():
+                email = form.cleaned_data['owner_email'].strip().lower()
+                if hospital.memberships.filter(user__email__iexact=email).exists():
+                    form.add_error('owner_email', 'This account already has a membership. Manage its existing access.')
+                elif hospital.invitations.filter(email__iexact=email, accepted_by__isnull=True,
+                        revoked_at__isnull=True).exclude(role=ROLES.OWNER).exists():
+                    form.add_error('owner_email', 'This account already has an invitation for a different role.')
+                else:
+                    invite = new_invitation(hospital, email, ROLES.OWNER)
+                    audit(request, 'hospital_owner_invited', hospital, invite.pk)
+                    return redirect('platform_hospitals')
+            elif action == 'revoke_invitation':
+                try:
+                    invitation_id = UUID(request.POST.get('invitation_id', ''))
+                except (ValueError, TypeError):
+                    return HttpResponseBadRequest('Invalid invitation.')
+                invite = get_object_or_404(hospital.invitations, pk=invitation_id,
+                    role=ROLES.OWNER, accepted_by__isnull=True, revoked_at__isnull=True)
+                invite.revoked_at = timezone.now()
+                invite.save(update_fields=['revoked_at'])
+                audit(request, 'hospital_invitation_revoked', hospital, invite.pk)
+                return redirect('platform_hospital_access', hospital_id=hospital_id)
+            elif action in ('revoke_owner', 'restore_owner'):
+                try:
+                    member_id = int(request.POST.get('member_id', ''))
+                except (ValueError, TypeError):
+                    return HttpResponseBadRequest('Invalid administrator.')
+                member = get_object_or_404(hospital.memberships.select_for_update(of=('self',)).select_related('user'),
+                    pk=member_id, role=ROLES.OWNER)
+                if action == 'revoke_owner':
+                    if member.active and not hospital.memberships.filter(role=ROLES.OWNER, active=True,
+                            user__is_active=True).exclude(pk=member.pk).exists():
+                        messages.error(request, 'The hospital must have at least one active administrator.')
+                    elif member.active:
+                        member.active = False
+                        member.save(update_fields=['active'])
+                        hospital_fields = []
+                        for field in ('default_doctor', 'legacy_tf_doctor'):
+                            if getattr(hospital, field + '_id') == member.pk:
+                                setattr(hospital, field, None)
+                                hospital_fields.append(field)
+                        if hospital_fields:
+                            hospital.save(update_fields=hospital_fields)
+                        HospitalDriveAttempt.objects.filter(hospital=hospital, actor=member.user,
+                            consumed_at__isnull=True).update(consumed_at=timezone.now())
+                        audit(request, 'hospital_owner_revoked', hospital, member.pk)
+                elif not member.active and member.user.is_active:
+                    member.active = True
+                    member.save(update_fields=['active'])
+                    audit(request, 'hospital_owner_restored', hospital, member.pk)
+                return redirect('platform_hospital_access', hospital_id=hospital_id)
+            elif action != 'invite':
+                return HttpResponseBadRequest('Unknown workspace action.')
+    owner_members = hospital.memberships.filter(role=ROLES.OWNER).select_related('user').order_by('user__email')
+    owner_invites = hospital.invitations.filter(role=ROLES.OWNER, accepted_by__isnull=True,
+                                               revoked_at__isnull=True).order_by('email')
+    return render(request, 'workspaces/hospital_status.html', {
+        'hospital': hospital, 'form': form, 'owner_members': owner_members, 'owner_invites': owner_invites,
+        'active_owner_count': owner_members.filter(active=True, user__is_active=True).count(),
+        'now': timezone.now(), 'member_groups': platform_member_groups(hospital),
+    })
 
 
 @login_required
@@ -277,6 +386,7 @@ def hospital_home(request, hospital_id, clinical_dashboard=False):
         raise Http404
     return render(request, 'workspaces/home.html', {'hospital': hospital, 'member': member,
         'from_platform': bool(platform_hospital),
+        'member_groups': platform_member_groups(hospital) if platform_hospital else [],
         'choose_hospital': doctor and active_memberships(request).exclude(hospital_id=hospital_id).exists(),
         'hospital_invitations': doctor and HospitalInvitation.pending().filter(
             email__in=verified_google_accounts(request)).exists(),
@@ -397,7 +507,7 @@ def hospital_staff_edit(request, hospital_id, member_id):
                               is_self=member.user_id == request.user.pk)
         if form.is_valid():
             if (was_owner and not member.active
-                    and not staff.filter(role=ROLES.OWNER, active=True).exclude(pk=member.pk).exists()):
+                    and not staff.filter(role=ROLES.OWNER, active=True, user__is_active=True).exclude(pk=member.pk).exists()):
                 form.add_error(None, 'The hospital must have at least one active administrator.')
             else:
                 form.save()
