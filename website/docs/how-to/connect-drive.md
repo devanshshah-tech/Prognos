@@ -1,6 +1,6 @@
 # Connect or reconnect Google Drive
 
-Open your hospital from **Hospital workspaces**, then select **Photo storage**. Use the hospital-approved Google account that owns the workspace photo storage.
+Open your hospital or clinic from **Hospital and clinic workspaces**, then select **Photo storage**. Use the verified Google account that owns the workspace photo storage.
 
 1. Select **Connect Google Drive** when the workspace is unconnected. If the workspace already has a connection and its authorization needs renewal, select **Reconnect Google Drive**.
 2. Choose the storage account in Google's account picker and approve the requested access. When reconnecting, use the original storage account.

@@ -28,6 +28,11 @@ class WorkspaceInviteForm(SemesterInviteForm):
     reissue = forms.BooleanField(required=False, label='Reissue expired or revoked invitations',
         help_text='Existing memberships, including suspended ones, retain their current access.')
 
+    def __init__(self, *args, clinic=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if clinic:
+            self.fields.pop('batch')
+
     def clean(self):
         data = super().clean()
         if self.data.get('role', ASSISTANT) != ASSISTANT:
@@ -89,10 +94,10 @@ def invite_workspace_assistants(request, hospital, form):
         if email in existing_members or email in pending_emails or (email in prior_emails and not data['reissue']):
             continue
         invite = new_invitation(hospital, email, ASSISTANT)
-        invite.assistant_batch = data['batch']
+        invite.assistant_batch = data.get('batch', '')
         invite.save(update_fields=['assistant_batch'])
         audit(request, 'hospital_invitation_created', hospital, invite.pk,
-              details={'batch': data['batch'], 'reason': data['reason']})
+              details={'batch': invite.assistant_batch, 'reason': data['reason']})
         created += 1
     return created
 
@@ -163,7 +168,7 @@ def assistant_access(request, hospital_id=None):
             else:
                 members = members.filter(assistant_batch=batch)
                 invitations = invitations.filter(assistant_batch=batch)
-        invite_form = SemesterInviteForm(invite_data) if legacy else WorkspaceInviteForm(invite_data)
+        invite_form = SemesterInviteForm(invite_data) if legacy else WorkspaceInviteForm(invite_data, clinic=hospital.is_clinic)
         revoke_form = RevokeAccessForm(revoke_data, auto_id='revoke_%s',
             grants=grants.filter(revoked=False) if legacy else None,
             members=members.filter(active=True) if not legacy else None,

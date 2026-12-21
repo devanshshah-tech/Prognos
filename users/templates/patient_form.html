@@ -6,7 +6,7 @@
   <p class="eyebrow">New visit</p><h1>Document the patient’s condition</h1>
   <p>Use the same UHID / Case No. at each visit. Photograph visible injuries or conditions only after obtaining consent.</p>
   {% if not workspace_storage_ready %}
-    <p class="notice">Photo storage is unavailable. Ask your hospital administrator to connect or reconnect Google Drive.</p>
+    <p class="notice">Photo storage is unavailable. {% if hospital.is_clinic %}Your clinic doctor must connect or reconnect Google Drive.{% else %}Ask your hospital administrator to connect or reconnect Google Drive.{% endif %}</p>
   {% elif not uploads_enabled %}<p class="notice">Camera preview is available for testing with objects only. Visits and photographs cannot be saved yet.</p>{% endif %}
   <form id="patient-form" method="post" data-uploads-enabled="{{ uploads_enabled|yesno:'true,false' }}" action="{{ capture_url }}">
     {% csrf_token %}

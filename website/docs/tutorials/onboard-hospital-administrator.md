@@ -10,13 +10,13 @@ Use this tutorial after you receive an invitation to become a hospital administr
 ## 1. Accept the hospital invitation
 
 1. Open [PROGNOS](https://prognos.bulkhead.cc/) and select **Sign in with Google**. Choose the Google account invited for your hospital administrator role.
-2. Open **Hospital workspaces**. Under **Invitations**, confirm the hospital name and select **Accept invitation**.
+2. Open **Hospital and clinic workspaces**. Under **Invitations**, confirm the hospital name and select **Accept invitation**.
 3. If the app requests two-factor authentication, follow [Set up two-factor authentication](../how-to/set-up-an-authenticator.md). Keep the recovery codes somewhere secure. After you sign in with your authenticator, return to the invitation and accept it.
 4. Check that the signed-in role is **Hospital administrator** and that the hospital name is correct.
 
 ## 2. Open the hospital workspace
 
-From the main homepage, select **Hospital workspaces** and open your hospital. This workspace page contains the setup and management actions. The main homepage provides the clinical shortcuts used in daily work.
+From the main homepage, select **Hospital and clinic workspaces** and open your hospital. This workspace page contains the setup and management actions. The main homepage provides the clinical shortcuts used in daily work.
 
 Open **Hospital settings** to check the hospital name and time zone. You can also upload the hospital logo. Save the settings and return to the workspace.
 
@@ -34,7 +34,7 @@ If you treat patients yourself, return to the main homepage and select **Set mys
 
 If another doctor will be the default:
 
-1. Open **Hospital workspaces** and select your hospital.
+1. Open **Hospital and clinic workspaces** and select your hospital.
 2. Open **Manage staff**, enter the doctor's Google email, and select **Invite doctor**.
 3. Ask the doctor to sign in with that account and accept the invitation. They can follow [the doctor and assistant tutorial](./doctor-and-assistant.md).
 4. In **Manage staff**, use **Manage** beside the doctor to check the displayed name and **Treat patients** setting.

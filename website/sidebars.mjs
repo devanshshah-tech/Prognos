@@ -20,7 +20,7 @@ export default {
     {
       type: 'category',
       label: 'Tutorials',
-      items: ['tutorials/onboard-hospital-administrator', 'tutorials/doctor-and-assistant', 'tutorials/accept-an-invitation', 'tutorials/review-a-practice-case'],
+      items: ['tutorials/onboard-hospital-administrator', 'tutorials/onboard-clinic-doctor', 'tutorials/doctor-and-assistant', 'tutorials/accept-an-invitation', 'tutorials/review-a-practice-case'],
     },
   ],
 };

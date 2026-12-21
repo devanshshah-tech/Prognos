@@ -11,6 +11,7 @@ PROGNOS helps hospital teams document visits with patient consent and review cli
 ## Get started
 
 - [New hospital administrator tutorial](./tutorials/onboard-hospital-administrator.md) - follow the initial setup from invitation to staff onboarding and clinical readiness.
+- [New clinic doctor tutorial](./tutorials/onboard-clinic-doctor.md) - set up an independent clinic, connect photo storage and optionally invite assistants.
 - [Doctor and assistant tutorial](./tutorials/doctor-and-assistant.md) - sign in, choose the correct hospital, and learn the capture and review workflows for your role.
 - [Changelog](./changelog.md) - see what changed across released versions.
 

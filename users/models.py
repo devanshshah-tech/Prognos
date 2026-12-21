@@ -95,6 +95,8 @@ class Visit(models.Model):
             return self.event.name
         if self.patient.location == TF:
             return 'Tribhuvandas Foundation'
+        if self.patient.hospital_id:
+            return self.patient.hospital.central_site_label
         return 'Hospital (Central OPD)'
 
     class Meta:

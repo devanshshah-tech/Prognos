@@ -7,14 +7,16 @@ description: First sign-in, clinic visit capture, photo review and daily workflo
 
 This tutorial covers the two clinical roles. Ask your hospital administrator which Google account they invited and confirm that your hospital is ready for clinical work.
 
+If you are joining a clinic as an assistant, your clinic doctor manages your access. The treating doctor is already selected and academic year and roll number are unnecessary. Clinic doctors can follow the [clinic setup tutorial](./onboard-clinic-doctor.md).
+
 ## 1. Sign in and accept your invitation
 
 1. Open [PROGNOS](https://prognos.bulkhead.cc/) and select **Sign in with Google**.
-2. Choose the exact invited account. Open **Hospital workspaces** if the invitation page does not open automatically.
+2. Choose the exact invited account. Open **Hospital and clinic workspaces** if the invitation page does not open automatically.
 3. Under **Invitations**, check the hospital name and displayed role. Select **Accept invitation**.
 4. Open your hospital from the workspace list if necessary. Check its name and the role in the signed-in header.
 
-Doctors may see a hospital screen immediately after sign-in. If you belong to multiple hospitals, use **Hospital workspaces** or **Choose hospital** to select the correct one before working.
+Doctors may see a hospital screen immediately after sign-in. If you belong to multiple hospitals, use **Hospital and clinic workspaces** or **Choose workspace** to select the correct one before working.
 
 ## 2. Choose the appropriate clinical action
 

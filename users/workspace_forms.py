@@ -10,11 +10,17 @@ from .workspace_access import treating_doctors
 
 
 class CreateHospitalForm(forms.ModelForm):
-    owner_email = forms.EmailField(label='First hospital administrator’s Google email')
+    owner_email = forms.EmailField(label='Hospital administrator or clinic doctor Google email')
 
     class Meta:
         model = Hospital
-        fields = ('name', 'time_zone')
+        fields = ('workspace_type', 'name', 'time_zone')
+        labels = {'workspace_type': 'Workspace type', 'name': 'Workspace name'}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.is_bound and 'workspace_type' not in self.data:
+            self.fields['workspace_type'].disabled = True
 
 
 class OwnerInvitationForm(forms.Form):
@@ -72,6 +78,10 @@ class MembershipForm(forms.ModelForm):
             self.fields['can_treat'].disabled = True
         if is_self:
             self.fields['active'].disabled = True
+        if self.instance.hospital.is_clinic and self.instance.role == HospitalMembership.Role.OWNER:
+            self.fields['can_treat'].disabled = True
+        if self.instance.hospital.is_clinic and self.instance.role == HospitalMembership.Role.ASSISTANT:
+            self.fields.pop('assistant_batch')
 
 
 class HospitalSettingsForm(forms.ModelForm):
@@ -86,6 +96,10 @@ class HospitalSettingsForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if self.instance.is_clinic:
+            self.fields['default_doctor'].disabled = True
+            self.fields['default_doctor'].widget = forms.HiddenInput()
+            self.fields['logo_upload'].label = 'Clinic logo (PNG or JPEG)'
         if self.is_bound and 'default_doctor' not in self.data:
             self.fields['default_doctor'].disabled = True
         self.fields['default_doctor'].queryset = self.instance.memberships.filter(
@@ -131,8 +145,8 @@ class EventForm(forms.ModelForm):
 
     def clean_name(self):
         name = self.cleaned_data['name'].strip()
-        if name.casefold() == 'hospital (central opd)':
-            raise forms.ValidationError('Central OPD already exists.')
+        if name.casefold() == self.hospital.central_site_label.casefold():
+            raise forms.ValidationError('The default treatment site already exists.')
         if self.hospital.events.filter(name__iexact=name).exclude(pk=self.instance.pk).exists():
             raise forms.ValidationError('A treatment site with this name already exists.')
         return name
@@ -169,12 +183,14 @@ class TreatmentCaptureForm(PatientDetailsForm):
                 data['treatment_site'] = 'unavailable'
         super().__init__(data, initial={'treating_doctor': default, 'treatment_site': ''})
         self.fields['treating_doctor'].queryset = doctors
-        choices = [('', 'Hospital (Central OPD)')]
+        if hospital.is_clinic:
+            self.fields['treating_doctor'].disabled = True
+        choices = [('', hospital.central_site_label)]
         choices.extend((str(event.pk), event.name) for event in hospital.events.filter(archived=False).order_by('name'))
         self.fields['treatment_site'].choices = choices
         self.fields['treatment_site'].error_messages['invalid_choice'] = (
             'Select a valid choice. Reload the visit form if the treatment sites have changed.')
-        self.fields['patient_id'].help_text = 'Use the hospital-issued case number at every treatment site (up to 6 digits).'
+        self.fields['patient_id'].help_text = 'Use the clinic-issued case number at every treatment site (up to 6 digits).' if hospital.is_clinic else 'Use the hospital-issued case number at every treatment site (up to 6 digits).'
         self.order_fields(['treating_doctor', 'treatment_site'])
 
 
@@ -188,6 +204,9 @@ class HospitalCaptureForm(TreatmentCaptureForm):
         super().__init__(data, hospital=member.hospital, member=member, original_capture=original_capture)
         if member.can_treat:
             for field in ('name_of_assistant', 'roll_number', 'academic_year'):
+                self.fields.pop(field)
+        elif member.hospital.is_clinic:
+            for field in ('roll_number', 'academic_year'):
                 self.fields.pop(field)
 
 

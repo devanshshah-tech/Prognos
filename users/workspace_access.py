@@ -127,9 +127,11 @@ def workspace_display_role(request, *, hospital_id=None):
     if hospital_id is not None:
         memberships = memberships.filter(hospital_id=hospital_id)
         invitations = invitations.filter(hospital_id=hospital_id)
-    roles = list(memberships.values_list('role', flat=True).distinct()[:2])
+    roles = {('Clinic doctor' if role == HospitalMembership.Role.OWNER and workspace_type == Hospital.Type.CLINIC
+              else HospitalMembership.Role(role).label)
+             for role, workspace_type in memberships.values_list('role', 'hospital__workspace_type').distinct()}
     if len(roles) == 1:
-        return HospitalMembership.Role(roles[0]).label
+        return next(iter(roles))
     if roles:
         return 'Hospital member'
     if invitations.exists():
@@ -164,7 +166,7 @@ def can_review_organization(member):
 
 
 def hospital_clinical_enabled(hospital):
-    return settings.HOSPITAL_WORKSPACES_ENABLED or hospital.clinical_enabled
+    return hospital.clinical_enabled or (settings.HOSPITAL_WORKSPACES_ENABLED and not hospital.is_clinic)
 
 
 def enable_ready_workspace(hospital):
@@ -226,6 +228,9 @@ def allowed_visits(member, *, personal=False):
 
 
 def treating_doctors(hospital):
-    return hospital.memberships.filter(
+    doctors = hospital.memberships.filter(
         active=True, user__is_active=True, hospital__active=True, can_treat=True,
     ).exclude(role=HospitalMembership.Role.ASSISTANT)
+    if hospital.is_clinic:
+        doctors = doctors.filter(role=HospitalMembership.Role.OWNER, pk=hospital.default_doctor_id)
+    return doctors

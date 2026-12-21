@@ -27,8 +27,13 @@ def assistant_capture_expiry():
 
 
 class Hospital(models.Model):
+    class Type(models.TextChoices):
+        HOSPITAL = 'hospital', 'Hospital'
+        CLINIC = 'clinic', 'Clinic'
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=150)
+    workspace_type = models.CharField(max_length=8, choices=Type.choices, default=Type.HOSPITAL)
     time_zone = models.CharField(max_length=64, default='Asia/Kolkata', validators=[validate_time_zone])
     active = models.BooleanField(default=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
@@ -51,6 +56,14 @@ class Hospital(models.Model):
         if self.deleted_at:
             return 'Deleted'
         return 'Active' if self.active else 'Suspended'
+
+    @property
+    def is_clinic(self):
+        return self.workspace_type == self.Type.CLINIC
+
+    @property
+    def central_site_label(self):
+        return 'Clinic' if self.is_clinic else 'Hospital (Central OPD)'
 
     def __str__(self):
         return self.name
@@ -87,6 +100,10 @@ class HospitalMembership(models.Model):
     def __str__(self):
         return self.clinical_name or self.user.get_full_name() or self.user.email
 
+    @property
+    def role_label(self):
+        return 'Clinic doctor' if self.role == self.Role.OWNER and self.hospital.is_clinic else self.get_role_display()
+
 
 class HospitalInvitation(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -108,6 +125,10 @@ class HospitalInvitation(models.Model):
     def pending(cls):
         return cls.objects.filter(accepted_by__isnull=True, revoked_at__isnull=True,
                                   expires_at__gt=timezone.now(), hospital__active=True)
+
+    @property
+    def role_label(self):
+        return 'Clinic doctor' if self.role == HospitalMembership.Role.OWNER and self.hospital.is_clinic else self.get_role_display()
 
 
 class HospitalSite(models.Model):

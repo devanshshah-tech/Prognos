@@ -1,18 +1,18 @@
 {% extends 'workspaces/base.html' %}
-{% block title %}Manage hospitals{% endblock %}
+{% block title %}Manage hospitals and clinics{% endblock %}
 {% block content %}
 <section class="card">
-  <h1>Manage hospitals</h1>
+  <h1>Manage hospitals and clinics</h1>
   <a href="{% url 'index' %}">Back to home</a>
-  <h2>Add a hospital</h2>
-  <form method="post">{% csrf_token %}{{ form.as_p }}<button>Create hospital and invite administrator</button></form>
+  <h2>Add a workspace</h2>
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button>Create workspace and invite</button></form>
 </section>
 <section class="card">
-  <h2>Hospitals</h2>
+  <h2>Workspaces</h2>
   {% for hospital in hospitals %}
     <p>{% if hospital.active %}<a href="{% url 'hospital_home' hospital.pk %}">{{ hospital.name }}</a>{% else %}{{ hospital.name }}{% endif %}
-      &middot; {{ hospital.status_label }}
+      &middot; {{ hospital.get_workspace_type_display }} &middot; {{ hospital.status_label }}
       <a href="{% url 'platform_hospital_access' hospital.pk %}">Manage workspace</a></p>
-  {% empty %}<p>No hospitals have been added.</p>{% endfor %}
+  {% empty %}<p>No workspaces have been added.</p>{% endfor %}
 </section>
 {% endblock %}

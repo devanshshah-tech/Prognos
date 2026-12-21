@@ -192,9 +192,12 @@ def accept_hospital_invitation(request, invitation_id):
         invite = get_object_or_404(matching.select_for_update(of=('self',)))
         if invite.role in ADMIN_ROLES and (response := mfa_required(request)):
             return response
+        if hospital.is_clinic and (invite.role not in (ROLES.OWNER, ROLES.ASSISTANT) or
+                (invite.role == ROLES.OWNER and hospital.memberships.filter(role=ROLES.OWNER).exclude(user=request.user).exists())):
+            return HttpResponse('This clinic supports one treating doctor. Ask the platform administrator to review the invitation.', status=409)
         subject = accounts[invite.email]
         clinical_name = ''
-        if invite.role == ROLES.DOCTOR:
+        if invite.role == ROLES.DOCTOR or (hospital.is_clinic and invite.role == ROLES.OWNER):
             profile = SocialAccount.objects.get(user=request.user, provider='google', uid=subject).extra_data or {}
             names = (profile.get('given_name'), profile.get('family_name'))
             clinical_name = ' '.join(name.strip() for name in names if isinstance(name, str) and name.strip())[:150]
@@ -218,6 +221,10 @@ def accept_hospital_invitation(request, invitation_id):
                 return HttpResponse('You already have a different role in this hospital. Ask your hospital administrator to revoke the redundant invitation.', status=409)
         invite.accepted_by = request.user
         invite.save(update_fields=['accepted_by'])
+        if hospital.is_clinic and member.role == ROLES.OWNER:
+            hospital.default_doctor = member
+            hospital.save(update_fields=['default_doctor'])
+            enable_ready_workspace(hospital)
         audit(request, 'hospital_invitation_accepted', hospital, member.pk)
     if can_manage_staff(member):
         return redirect('index')
@@ -249,7 +256,7 @@ def platform_member_groups(hospital):
     invitations = list(hospital.invitations.filter(accepted_by__isnull=True).order_by('email'))
     groups = []
     for label, roles in (
-        ('Hospital administrators and access managers', ADMIN_ROLES),
+        ('Clinic doctor' if hospital.is_clinic else 'Hospital administrators and access managers', ADMIN_ROLES),
         ('Doctors', (ROLES.DOCTOR,)),
         ('Assistants', (ROLES.ASSISTANT,)),
     ):
@@ -261,13 +268,13 @@ def platform_member_groups(hospital):
             status = 'Suspended' if not member.active or not member.user.is_active else (
                 'Expired' if expires and expires <= now else 'Active')
             rows.append({'name': member.user.get_full_name() or member.clinical_name,
-                         'email': member.user.email, 'role': member.get_role_display(),
+                         'email': member.user.email, 'role': member.role_label,
                          'status': status, 'expires': expires})
         for invite in invitations:
             if invite.role not in roles:
                 continue
             status = 'Revoked' if invite.revoked_at else 'Expired' if invite.expires_at <= now else 'Invited'
-            rows.append({'email': invite.email, 'role': invite.get_role_display(),
+            rows.append({'email': invite.email, 'role': invite.role_label,
                          'status': status, 'expires': invite.expires_at,
                          'invitation_id': invite.pk if not invite.revoked_at and invite.role != ROLES.OWNER else None})
         if ROLES.ASSISTANT in roles and hospital.legacy_capture_location == ANAND:
@@ -290,6 +297,8 @@ def platform_hospital_access(request, hospital_id):
     hospital = get_object_or_404(Hospital.objects.defer('logo'), pk=hospital_id)
     action = request.POST.get('action') if request.method == 'POST' else None
     form = OwnerInvitationForm(request.POST if action == 'invite' else None)
+    if hospital.is_clinic:
+        form.fields['owner_email'].label = 'Clinic doctor Google email'
     if request.method == 'POST':
         with transaction.atomic():
             hospital = get_object_or_404(Hospital.objects.select_for_update().defer('logo'), pk=hospital_id)
@@ -316,9 +325,20 @@ def platform_hospital_access(request, hospital_id):
                 return redirect('platform_hospitals')
             if not hospital.active:
                 return HttpResponseBadRequest('Reactivate the workspace before managing administrators.')
+            if action == 'upgrade':
+                if not hospital.is_clinic or request.POST.get('confirm_upgrade') != str(hospital.pk):
+                    return HttpResponseBadRequest('Confirm the clinic upgrade first.')
+                hospital.workspace_type = Hospital.Type.HOSPITAL
+                hospital.save(update_fields=['workspace_type'])
+                audit(request, 'clinic_upgraded_to_hospital', hospital, hospital.pk)
+                messages.success(request, 'Clinic upgraded to hospital. Existing records and access have been retained.')
+                return redirect('platform_hospital_access', hospital_id=hospital_id)
             if action == 'invite' and form.is_valid():
                 email = form.cleaned_data['owner_email'].strip().lower()
-                if hospital.memberships.filter(user__email__iexact=email).exists():
+                if hospital.is_clinic and (hospital.memberships.filter(role=ROLES.OWNER).exists() or
+                        HospitalInvitation.pending().filter(hospital=hospital, role=ROLES.OWNER).exclude(email=email).exists()):
+                    form.add_error('owner_email', 'A clinic supports one doctor. Revoke the pending invitation or upgrade the clinic to a hospital to add another doctor.')
+                elif hospital.memberships.filter(user__email__iexact=email).exists():
                     form.add_error('owner_email', 'This account already has a membership. Manage its existing access.')
                 elif hospital.invitations.filter(email__iexact=email, accepted_by__isnull=True,
                         revoked_at__isnull=True).exclude(role=ROLES.OWNER).exists():
@@ -377,6 +397,7 @@ def platform_hospital_access(request, hospital_id):
         'active_owner_count': owner_members.filter(active=True, user__is_active=True).count(),
         'now': timezone.now(), 'member_groups': platform_member_groups(hospital),
         'manage_invitations': hospital.active,
+        'can_invite_owner': not hospital.is_clinic or (not owner_members.exists() and not owner_invites.filter(expires_at__gt=timezone.now()).exists()),
     })
 
 
@@ -393,21 +414,26 @@ def hospital_home(request, hospital_id, clinical_dashboard=False):
     clinical = hospital_clinical_enabled(hospital) if platform_hospital else workspace_clinical_available(member)
     doctor = member is not None and member.role == ROLES.DOCTOR
     manages_staff = not platform_hospital and member is not None and can_manage_staff(member)
+    clinic_owner = manages_staff and hospital.is_clinic
     if clinical_dashboard and manages_staff:
         return redirect('index')
     can_review_visits = clinical and (bool(platform_hospital) or can_review_hospital_visits(member))
     can_capture = clinical and not platform_hospital and member is not None and can_capture_visits(member)
+    if clinic_owner and not has_workspace_mfa(request):
+        can_review_visits = can_capture = False
     if clinical_dashboard and not (can_review_visits or can_capture):
         raise Http404
     return render(request, 'workspaces/home.html', {'hospital': hospital, 'member': member,
         'from_platform': bool(platform_hospital),
         'member_groups': platform_member_groups(hospital) if platform_hospital else [],
-        'choose_hospital': doctor and active_memberships(request).exclude(hospital_id=hospital_id).exists(),
-        'hospital_invitations': doctor and HospitalInvitation.pending().filter(
+        'choose_hospital': (doctor or hospital.is_clinic) and active_memberships(request).exclude(hospital_id=hospital_id).exists(),
+        'hospital_invitations': (doctor or hospital.is_clinic) and HospitalInvitation.pending().filter(
             email__in=verified_google_accounts(request)).exists(),
         'manage_staff': manages_staff,
-        'can_review_visits': not manages_staff and can_review_visits,
-        'can_capture': not manages_staff and can_capture})
+        'clinic_owner': clinic_owner,
+        'clinical_ready': clinical,
+        'can_review_visits': (clinic_owner or not manages_staff) and can_review_visits,
+        'can_capture': (clinic_owner or not manages_staff) and can_capture})
 
 
 @login_required
@@ -436,6 +462,7 @@ def hospital_settings(request, hospital_id):
     if response := mfa_required(request):
         return response
     form = HospitalSettingsForm(request.POST or None, request.FILES or None, instance=hospital)
+    title = 'Clinic settings' if hospital.is_clinic else 'Hospital settings'
     if form.is_valid():
         fields = ['name', 'time_zone', 'default_doctor']
         if form.cleaned_data['remove_logo'] or form.cleaned_data['logo_upload'] is not None:
@@ -447,14 +474,14 @@ def hospital_settings(request, hospital_id):
             if hospital.default_doctor_id and not hospital.memberships.filter(
                     pk=hospital.default_doctor_id, active=True, user__is_active=True, can_treat=True).exists():
                 form.add_error('default_doctor', 'Choose an active doctor in this hospital.')
-                return render_form(request, 'Hospital settings', form, hospital)
+                return render_form(request, title, form, hospital)
             hospital.save(update_fields=fields)
             enable_ready_workspace(hospital)
             if hospital.default_doctor_id == owner.pk and 'default_doctor' in form.changed_data:
                 revoke_self_doctor_invitations(request, hospital)
             audit(request, 'hospital_settings_changed', hospital, hospital.pk)
         return redirect('hospital_home', hospital_id=hospital_id)
-    return render_form(request, 'Hospital settings', form, hospital)
+    return render_form(request, title, form, hospital)
 
 
 @login_required
@@ -485,6 +512,10 @@ def hospital_staff(request, hospital_id):
     if response := mfa_required(request):
         return response
     hospital = member.hospital
+    if hospital.is_clinic:
+        if request.method == 'POST':
+            return HttpResponseBadRequest('A clinic supports one treating doctor. Upgrade the workspace to add doctors.')
+        return redirect('hospital_assistant_access', hospital_id=hospital_id)
     owner = member.role == ROLES.OWNER
     role = ROLES.DOCTOR
     destination = staff_list_route(role)
@@ -677,7 +708,7 @@ def visit_encounter_key(visit):
 @require_http_methods(['GET', 'POST'])
 def share_hospital_visit(request, hospital_id, visit_id):
     actor = clinical_membership(request, hospital_id)
-    if not actor.can_treat:
+    if not actor.can_treat or actor.hospital.is_clinic:
         raise PermissionDenied
     own_visits = allowed_visits(actor).filter(treating_doctor=actor)
     visit = get_object_or_404(own_visits.select_related('patient'), pk=visit_id)

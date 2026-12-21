@@ -6,7 +6,7 @@
   <div class="actions">
     <a class="button" href="{% url 'add_hospital_event' hospital.pk %}">Add treatment site</a>
   </div>
-  <p>Hospital (Central OPD) &middot; Default</p>
+  <p>{{ hospital.central_site_label }} &middot; Default</p>
   {% for event in events %}
     <p>{{ event.name }} &middot; {% if event.kind == "opd" %}Peripheral OPD{% else %}Camp site{% endif %}</p>
     {% if event.archived %}<p>Archived</p>{% else %}

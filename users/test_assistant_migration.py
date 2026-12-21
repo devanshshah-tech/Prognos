@@ -176,3 +176,14 @@ class AssistantRoleMigrationTests(TransactionTestCase):
         self.assertEqual(preserved.kind, "workspace")
         self.assertEqual(preserved.root_id, "synthetic-root")
         self.assertEqual(bytes(preserved.credential), b"synthetic")
+
+    def test_workspace_type_defaults_existing_records_to_hospital(self):
+        self.addCleanup(call_command, "migrate", "users", interactive=False, verbosity=0)
+        before = self.migrate("0017_original_drive_and_clinical_activation")
+        hospital = before.get_model("users", "Hospital").objects.create(name="Synthetic existing", clinical_enabled=True)
+        patient = before.get_model("users", "Patient").objects.create(hospital=hospital, patient_id="000001")
+        after = self.migrate("0018_workspace_type")
+        preserved = after.get_model("users", "Hospital").objects.get(pk=hospital.pk)
+        self.assertEqual(preserved.workspace_type, "hospital")
+        self.assertTrue(preserved.clinical_enabled)
+        self.assertTrue(after.get_model("users", "Patient").objects.filter(pk=patient.pk, hospital=preserved).exists())

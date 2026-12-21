@@ -8,7 +8,7 @@
   {% else %}
     <p class="eyebrow">Clinical documentation</p>
     <h1>{{ app_name }}</h1>
-    <p>Clinical documentation for teaching and follow-up at participating hospitals.</p>
+    <p>Clinical documentation for teaching and follow-up at participating hospitals and clinics.</p>
     <p>Invited assistants record patient visits, propose a diagnosis and capture clinical photographs with patient consent. Authorized doctors review the proposed diagnosis with assistants and compare photographs across follow-up visits.</p>
     <p>Clinical records are restricted to authorized staff. Patients and members of the public cannot browse photographs through this website. <a href="{% url 'privacy_policy' %}">Read our privacy policy</a>.</p>
   {% endif %}
@@ -20,13 +20,13 @@
     <div class="actions">
       {% if platform_status == 'pending' %}<a class="button" href="{% url 'enroll_platform_admin' %}">Activate platform administrator access</a>{% endif %}
       {% if platform_status == 'active' %}
-        <a class="button" href="{% url 'platform_hospitals' %}">Manage hospitals</a>
+        <a class="button" href="{% url 'platform_hospitals' %}">Manage hospitals and clinics</a>
         <a class="button secondary" href="{% url 'platform_administrators' %}">Platform administrators</a>
       {% elif workspace_role %}
         {% if doctor_only and hospital %}
           <a class="button" href="{% url 'hospital_home' hospital.pk %}">Open hospital</a>
         {% else %}
-          <a class="button" href="{% url 'workspace_list' %}">{% if doctor_only %}Choose hospital{% else %}Hospital workspaces{% endif %}</a>
+          <a class="button" href="{% url 'workspace_list' %}">{% if doctor_only %}Choose hospital or clinic{% else %}Hospital and clinic workspaces{% endif %}</a>
         {% endif %}
       {% endif %}
       {% if not platform_status %}

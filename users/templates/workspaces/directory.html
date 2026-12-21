@@ -1,18 +1,18 @@
 {% extends 'workspaces/base.html' %}
-{% block title %}Hospital workspaces{% endblock %}
+{% block title %}Hospital and clinic workspaces{% endblock %}
 {% block content %}
 <section class="card">
-  <h1>Hospital workspaces</h1>
+  <h1>Hospital and clinic workspaces</h1>
   {% if platform_admin %}<div class="actions">
-    <a class="button" href="{% url 'platform_hospitals' %}">Manage hospitals</a>
+    <a class="button" href="{% url 'platform_hospitals' %}">Manage hospitals and clinics</a>
     <a class="button secondary" href="{% url 'platform_administrators' %}">Platform administrators</a>
   </div>{% endif %}
   {% if platform_enrollment %}
     <p><a class="button" href="{% url 'enroll_platform_admin' %}">Activate platform administrator access</a></p>
   {% endif %}
   {% for member in memberships %}
-    <p><a href="{% url 'hospital_home' member.hospital_id %}">{{ member.hospital.name }}</a> &middot; {{ member.get_role_display }}</p>
-  {% empty %}<p>You have no active hospital memberships.</p>{% endfor %}
+    <p><a href="{% url 'hospital_home' member.hospital_id %}">{{ member.hospital.name }}</a> &middot; {{ member.hospital.get_workspace_type_display }} &middot; {{ member.role_label }}</p>
+  {% empty %}<p>You have no active workspace memberships.</p>{% endfor %}
 </section>
 {% if invitations %}
 <section class="card">
@@ -20,7 +20,7 @@
   {% for invitation in invitations %}
     <form method="post" action="{% url 'accept_hospital_invitation' invitation.pk %}">
       {% csrf_token %}
-      <p>{{ invitation.hospital.name }} &middot; {{ invitation.get_role_display }}</p>
+      <p>{{ invitation.hospital.name }} &middot; {{ invitation.role_label }}</p>
       <button>Accept invitation</button>
     </form>
   {% endfor %}

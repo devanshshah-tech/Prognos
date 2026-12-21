@@ -3,10 +3,10 @@
 {% block content %}
 <section class="card">
   <h1>Platform administrators</h1>
-  <p>Platform administrators manage onboarding across all hospitals. To invite someone to manage one hospital, use Manage hospitals.</p>
+  <p>Platform administrators manage onboarding across hospitals and clinics. To invite a workspace owner, use Manage hospitals and clinics.</p>
   <form method="post">{% csrf_token %}{{ form.as_p }}<button>Invite platform administrator</button></form>
   <div class="actions">
-    <a class="button secondary" href="{% url 'platform_hospitals' %}">Manage hospitals</a>
+    <a class="button secondary" href="{% url 'platform_hospitals' %}">Manage hospitals and clinics</a>
     <a class="button secondary" href="{% url 'index' %}">Back to home</a>
   </div>
 </section>
