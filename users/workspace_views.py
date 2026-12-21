@@ -78,11 +78,18 @@ def new_invitation(hospital, email, role):
 @require_GET
 def workspace_list(request):
     accounts = verified_google_accounts(request)
+    memberships = list(active_memberships(request).select_related('hospital').defer('hospital__logo').order_by('hospital__name'))
+    invitations = list(HospitalInvitation.pending().filter(email__in=accounts).select_related('hospital').defer('hospital__logo'))
+    platform_admin = is_platform_admin(request)
+    platform_enrollment = pending_platform_admin(request).exists()
+    if (len(memberships) == 1 and can_manage_staff(memberships[0]) and not invitations
+            and not platform_admin and not platform_enrollment):
+        return redirect('hospital_home', hospital_id=memberships[0].hospital_id)
     return render(request, 'workspaces/directory.html', {
-        'memberships': active_memberships(request).select_related('hospital').defer('hospital__logo').order_by('hospital__name'),
-        'invitations': HospitalInvitation.pending().filter(email__in=accounts).select_related('hospital'),
-        'platform_admin': is_platform_admin(request),
-        'platform_enrollment': pending_platform_admin(request).exists(),
+        'memberships': memberships,
+        'invitations': invitations,
+        'platform_admin': platform_admin,
+        'platform_enrollment': platform_enrollment,
     })
 
 

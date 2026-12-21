@@ -312,3 +312,9 @@ Removed duplicate workspace assistant management links from the main hospital ad
 Django system and migration checks passed, the synthetic local test suite passed 127 of 129 tests with two PostgreSQL-only skips, and the Docusaurus build passed. Navigation regression coverage checks normal hospitals, the mapped original capture workflow, multiple administered workspaces and legacy-only grant administrators.
 
 Release v0.8.2: the exact application commit 81536c4 passed Windows and PostgreSQL CI including the dependency audit. Render reported the deployment live on 21 December 2026 IST, the Render HTTPS health check returned HTTP 200, and the updated public hospital tutorial was available. Navigation was verified with synthetic authenticated regression tests; no production account was used for verification.
+
+## Direct navigation for a single administrator workspace
+
+Selecting Hospital and clinic workspaces opens the only active verified administrator workspace directly when there are no pending workspace or platform invitations and no active platform administration role. Multiple memberships, pending invitations, suspended or revoked access, unverified identity, and platform administration retain the appropriate directory and authorization behavior. The clinical homepage and workspace permission checks are unchanged.
+
+Django system and migration checks passed, 129 of 131 synthetic tests passed locally with two PostgreSQL-only skips, and the Docusaurus build passed. Regression coverage verifies the direct redirect, multiple memberships with different roles, pending and expired invitations, suspended memberships and workspaces, platform enrollment and active platform administration, unverified accounts and ordinary doctor directory behavior.

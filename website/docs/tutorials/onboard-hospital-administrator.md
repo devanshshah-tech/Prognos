@@ -16,7 +16,7 @@ Use this tutorial after you receive an invitation to become a hospital administr
 
 ## 2. Open the hospital workspace
 
-From the main homepage, select **Hospital and clinic workspaces** and open your hospital. This workspace page contains the setup and management actions. The main homepage provides the clinical shortcuts used in daily work.
+From the main homepage, select **Hospital and clinic workspaces**. If you have one active workspace and no pending invitations, its dashboard opens directly. If you have multiple workspaces or pending invitations, select your hospital from the list. The workspace page contains setup and management actions. The main homepage provides the clinical shortcuts used in daily work.
 
 Open **Hospital settings** to check the hospital name and time zone. You can also upload the hospital logo. Save the settings and return to the workspace.
 
@@ -34,7 +34,7 @@ If you treat patients yourself, return to the main homepage and select **Set mys
 
 If another doctor will be the default:
 
-1. Open **Hospital and clinic workspaces** and select your hospital.
+1. Open **Hospital and clinic workspaces** and select your hospital if a list appears.
 2. Open **Manage staff**, enter the doctor's Google email, and select **Invite doctor**.
 3. Ask the doctor to sign in with that account and accept the invitation. They can follow [the doctor and assistant tutorial](./doctor-and-assistant.md).
 4. In **Manage staff**, use **Manage** beside the doctor to check the displayed name and **Treat patients** setting.

@@ -88,6 +88,49 @@ class HospitalWorkspaceTests(TestCase):
         self.assertNotContains(public_home, f'action="{logout}"')
         self.assertEqual(client.get(workspace).status_code, 302)
 
+    def test_workspace_directory_opens_only_active_admin_workspace_without_pending_invitations(self):
+        self.login(self.owner, mfa=True)
+        directory = reverse('workspace_list')
+        home = reverse('hospital_home', args=[self.anand.pk])
+        self.assertContains(self.client.get(reverse('index')), f'href="{directory}"')
+        self.assertRedirects(self.client.get(directory), home)
+
+        invitation = HospitalInvitation.objects.create(hospital=self.other, email=self.owner.email, role='owner')
+        page = self.client.get(directory)
+        self.assertContains(page, home)
+        self.assertContains(page, reverse('accept_hospital_invitation', args=[invitation.pk]))
+        invitation.expires_at = timezone.now() - timedelta(seconds=1)
+        invitation.save(update_fields=['expires_at'])
+        self.assertRedirects(self.client.get(directory), home)
+
+        # Any additional membership must remain selectable, even with a different role.
+        second = self.member(self.other, self.owner, 'doctor')
+        self.assertContains(self.client.get(directory), reverse('hospital_home', args=[self.other.pk]))
+        second.active = False
+        second.save(update_fields=['active'])
+        self.assertRedirects(self.client.get(directory), home)
+        second.active = True
+        second.save(update_fields=['active'])
+        self.other.active = False
+        self.other.save(update_fields=['active'])
+        self.assertRedirects(self.client.get(directory), home)
+
+        # Platform enrollment and management remain accessible from the directory.
+        platform = PlatformAdministrator.objects.create(email=self.owner.email)
+        self.assertContains(self.client.get(directory), 'Activate platform administrator access')
+        platform.google_subject = 'subject-owner'
+        platform.save(update_fields=['google_subject'])
+        self.assertContains(self.client.get(directory), 'Platform administrators')
+
+    def test_workspace_directory_does_not_redirect_unverified_or_non_admin_members(self):
+        directory = reverse('workspace_list')
+        self.login(self.owner, mfa=True, subject='unverified-subject')
+        self.assertContains(self.client.get(directory), 'You have no active workspace memberships')
+        doctor = self.user('directory-doctor')
+        self.member(self.anand, doctor, 'doctor')
+        self.login(doctor)
+        self.assertContains(self.client.get(directory), reverse('hospital_home', args=[self.anand.pk]))
+
     @override_settings(HOSPITAL_WORKSPACES_ENABLED=False)
     def test_clinic_owner_onboarding_capture_assistant_and_revocation(self):
         operator = self.user('clinic-operator', mfa=True)
