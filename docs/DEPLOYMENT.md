@@ -89,6 +89,8 @@ Assign semantic versions to successful application deployments. Use a minor vers
 3. Create the GitHub release from the verified deployed commit, even if main has since advanced for documentation. Use the same version and summary in GitHub and the changelog.
 4. Publish the documentation through the Pages workflow. Documentation-only updates do not require a separate application release or Render deployment.
 
+Clinical CI runs on branch pushes and pull requests. Release tags reference already verified deployments. Historical snapshots may fail current dependency audits as security advisories evolve.
+
 
 ## Rollback
 

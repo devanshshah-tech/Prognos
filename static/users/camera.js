@@ -257,6 +257,7 @@
     if (!current.track) { releaseStream(current); throw new Error('No camera track'); }
     current.videoConstraints = constraints;
     current.capabilities = {};
+    current.controlStalled = false;
     video.srcObject = stream;
     try {
       await video.play();
@@ -277,10 +278,34 @@
       current.facing = actualFacing;
       current.deviceId = cameraDeviceId(current);
       if (current.deviceId) preferredCameraIds[actualFacing] = current.deviceId;
+      await improveCaptureResolution(current);
+      if (!cameraIsCurrent(current)) return false;
       return true;
     } catch (error) {
       if (camera === current) releaseStream(current);
       throw error;
+    }
+  }
+
+  async function improveCaptureResolution(current) {
+    const track = current.track;
+    const settings = trackSettings(track);
+    const {width, height} = settings;
+    if (!track.applyConstraints || !width || !height || Math.max(width, height) >= 2048) return;
+    const capabilities = current.capabilities;
+    const scale = Math.min(2560 / Math.max(width, height),
+      (capabilities.width?.max || 2560) / width, (capabilities.height?.max || 2560) / height);
+    if (scale <= 1) return;
+    // Upgrade the active stream after selecting the lens, preserving its native proportions.
+    const constraints = {
+      ...current.videoConstraints,
+      ...(current.deviceId ? {deviceId:{exact:current.deviceId}} : {}),
+      width:{min:width, ideal:Math.round(width * scale)},
+      height:{min:height, ideal:Math.round(height * scale)},
+      aspectRatio:{exact:settings.aspectRatio || width / height},
+    };
+    if (await applyTrackConstraints(current, constraints) && cameraIsCurrent(current) && current.track === track) {
+      current.capabilities = await readStreamingCapabilities(current);
     }
   }
 
@@ -301,7 +326,6 @@
     const settings = trackSettings(track);
     const range = capabilities.zoom;
     current.hardwareZoom = null;
-    current.controlStalled = false;
     current.photoCapture = null;
     current.photoFlashEnabled = false;
     current.photoFlashProbePending = false;
@@ -309,7 +333,7 @@
     current.torchAvailable = !!track.applyConstraints && supportsTorch(capabilities);
     // A rear stream without a reported toggleable torch can still support pinch
     // through the preview crop, without issuing camera-control commands.
-    if (track.applyConstraints && (current.facing !== 'environment' || current.torchAvailable) &&
+    if (!current.controlStalled && track.applyConstraints && (current.facing !== 'environment' || current.torchAvailable) &&
         Number.isFinite(settings.zoom) && settings.zoom > 0 && Number.isFinite(range?.min) && range.min > 0 && Number.isFinite(range?.max) && range.max > range.min) {
       current.hardwareZoom = {min:range.min, max:range.max, step:Number.isFinite(range.step) && range.step > 0 ? range.step : 0.1};
       current.zoom = current.appliedZoom = settings.zoom;

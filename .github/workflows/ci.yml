@@ -1,6 +1,7 @@
 name: Clinical records checks
 on:
   push:
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 permissions:

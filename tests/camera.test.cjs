@@ -297,6 +297,42 @@ test('flashlight capability is checked again after the video starts streaming', 
   assert.equal(b.ids['camera-torch'].textContent, 'Flashlight off');
 });
 
+test('a low-resolution stream is upgraded on the same camera with its original proportions', async () => {
+  const b = browser();
+  const rear = testCamera(b, 'rear-normal', {width:{max:2560},height:{max:1920}});
+  Object.assign(rear.settings, {width:640,height:480});
+  const video = b.ids['camera-preview'];
+  Object.assign(video, {videoWidth:640,videoHeight:480});
+  rear.track.applyConstraints = async constraints => {
+    b.state.controls.push(constraints);
+    Object.assign(rear.settings, {width:constraints.width.ideal,height:constraints.height.ideal});
+    Object.assign(video, {videoWidth:rear.settings.width,videoHeight:rear.settings.height});
+  };
+  b.navigator.mediaDevices.getUserMedia = async request => {
+    b.state.requests.push(request);
+    return rear.stream;
+  };
+  await captureAndConfirm(b);
+  assert.equal(b.state.requests.length, 1);
+  assert.equal(b.state.controls[0].deviceId.exact, 'rear-normal');
+  assert.equal(b.state.controls[0].aspectRatio.exact, 4/3);
+  assert.equal(b.state.controls[0].zoom, undefined);
+  assert.deepEqual(b.state.frames[0].drawArgs, [0,0,2560,1920,0,0,2048,1536]);
+});
+
+test('a rejected resolution upgrade leaves the original stream available for capture', async () => {
+  const b = browser();
+  const rear = testCamera(b, 'rear-normal', {width:{max:1920},height:{max:1080}});
+  Object.assign(rear.settings, {width:640,height:360});
+  Object.assign(b.ids['camera-preview'], {videoWidth:640,videoHeight:360});
+  rear.track.applyConstraints = async () => { throw new Error('Unsupported resolution'); };
+  b.navigator.mediaDevices.getUserMedia = async () => rear.stream;
+  await captureAndConfirm(b);
+  assert.equal(b.state.frames[0].width, 640);
+  assert.equal(b.state.frames[0].height, 360);
+  assert.equal(b.ids['photo-previews'].children.length, 1);
+});
+
 test('each opening keeps the original rear camera without probing alternate lenses', async () => {
   const b = browser();
   b.state.supportedConstraints = {zoom:true,torch:true};

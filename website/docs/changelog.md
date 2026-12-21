@@ -8,6 +8,8 @@ description: Released PROGNOS features and fixes, organized by version and deplo
 
 PROGNOS versions mark verified application deployments. Dates below are in India Standard Time (IST), and earlier entries have been numbered retrospectively using deployment history. The GitHub release links identify the application code for each version. Documentation-only changes may be published between application releases.
 
+Historical releases preserve the original deployed code. Use the latest release for current dependency updates.
+
 ## [v0.7.0](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.7.0) - 21 December 2026
 
 - Existing-record Google Drive storage can be reauthorized from Photo storage by its verified original owner. Existing folders and photo references are checked before a replacement connection is activated.
