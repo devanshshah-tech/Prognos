@@ -10,6 +10,13 @@ PROGNOS versions mark verified application deployments. Dates below are in India
 
 Historical releases preserve the original deployed code. Use the latest release for current dependency updates.
 
+## [v0.8.0](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.8.0) - 21 December 2026
+
+- Single-doctor clinic workspaces offer automatic treating doctor assignment, a simplified clinical dashboard and optional assistant access without academic batch requirements.
+- Clinics use independent verified Google Drive storage and can add treatment sites. Existing hospital workspaces retain their current workflows.
+- A clinic can be upgraded to a hospital with confirmation while retaining its visits, photographs, memberships and storage connection.
+- A new clinic onboarding tutorial guides doctors through invitation acceptance, photo storage and first use.
+
 ## [v0.7.1](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.7.1) - 21 December 2026
 
 - Camera capture requests higher-resolution frames on the selected camera while preserving its original proportions. Devices that reject the upgrade continue to support ordinary capture.
