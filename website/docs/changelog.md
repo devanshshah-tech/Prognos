@@ -10,6 +10,10 @@ PROGNOS versions mark verified application deployments. Dates below are in India
 
 Historical releases preserve the original deployed code. Use the latest release for current dependency updates.
 
+## [v0.7.1](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.7.1) - 21 December 2026
+
+- Camera capture requests higher-resolution frames on the selected camera while preserving its original proportions. Devices that reject the upgrade continue to support ordinary capture.
+
 ## [v0.7.0](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.7.0) - 21 December 2026
 
 - Existing-record Google Drive storage can be reauthorized from Photo storage by its verified original owner. Existing folders and photo references are checked before a replacement connection is activated.
