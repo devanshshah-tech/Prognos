@@ -12,6 +12,10 @@ Historical releases preserve the original deployed code. Use the latest release 
 
 **21 December 2026 — Domain update.** PROGNOS is now available at [prognos.sureshots.in](https://prognos.sureshots.in/). This hosting change retains the v0.8.3 application release and existing workspace records.
 
+## [v0.9.0-preview.1](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.9.0-preview.1) - 22 December 2026
+
+- A temporary public workspace registration preview introduces Clinic and Hospital pricing, Google applicant sign-in, and application details. Email verification and payment collection are unavailable pending setup. Platform approval requires verified payment.
+
 ## [v0.8.3](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.8.3) - 21 December 2026
 
 - Administrators with a single active workspace and no pending invitations open that workspace directly from the homepage workspace button. Administrators with multiple memberships or pending invitations continue to see the workspace directory.
