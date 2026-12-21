@@ -8,9 +8,9 @@ The service binds to Render's assigned PORT on 0.0.0.0 and trusts only the forwa
 
 Credentials are supplied through Render secret configuration, never GitHub Actions. CLI provisioning can upload a separate `.env` secret file containing only reviewed preview settings and the preview URLs, with dotenv explicitly enabled. The Blueprint instead uses Render environment variables, with dotenv disabled. Never upload the local development `.env.local`.
 
-After GitHub checks pass, deploy the release branch manually. Verify HTTPS, no redirect loops, static logo/favicon/CSS, Google redirects, and blocked uploads. Add both the Render HTTPS callback and `https://records.bulkhead.cc/accounts/google/login/callback/` to the website's Google Web OAuth client before testing sign-in.
+After GitHub checks pass, deploy the release branch manually. Verify HTTPS, no redirect loops, static logo/favicon/CSS, Google redirects, and blocked uploads. Add both the Render HTTPS callback and `https://prognos.sureshots.in/accounts/google/login/callback/` to the website's Google Web OAuth client before testing sign-in.
 
-For the custom domain: register records.bulkhead.cc on the Render service, then create a Cloudflare DNS-only CNAME named records targeting the assigned service.onrender.com hostname. Do not modify unrelated root/mail records. Wait for Render domain verification and its TLS certificate. Proxying can be evaluated after the direct HTTPS setup works.
+For the primary custom domain, register prognos.sureshots.in on the Render service, then create a Cloudflare DNS-only CNAME named prognos targeting the assigned service.onrender.com hostname. Do not modify unrelated root/mail records. Wait for Render domain verification and its TLS certificate. Proxying can be evaluated after the direct HTTPS setup works.
 
 On Android Chrome and iPhone Safari: test allowed/denied camera permissions, rear camera selection, capture/remove, screen rotation, tab backgrounding and revisiting. Use objects only. Record browser/OS version and failures without account names or clinical payloads. A completed phone check does not prove Drive persistence; run the real storage workflow later.
 

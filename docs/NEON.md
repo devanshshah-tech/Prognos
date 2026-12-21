@@ -41,7 +41,7 @@ Python dependencies must already be installed in `.venv` from `requirements.lock
 
 Run `.venv\Scripts\python.exe scripts/verify_neon.py` after Neon CLI login. It checks the linked production pooled connection using read-only SQL, creates a schema-only verification branch with two-hour expiry, runs migrations and all Django regressions there, starts Waitress, then tests a synthetic upload, doctor search, private image delivery, intern denial and access revocation through actual HTTP. It removes the disposable branch afterward. No production rows are copied. The production env file/context remains linked to production; test URLs are injected only into verification processes.
 
-Verification photos use a temporary private filesystem directory. This does not verify R2 or Google Drive; neither is provisioned by the Postgres-only config. Live Google OAuth sign-in also needs its own browser/client configuration check. A publicly reachable Django web service and DNS for records.bulkhead.cc remain separate hosting work.
+Verification photos use a temporary private filesystem directory. This does not verify R2 or Google Drive; neither is provisioned by the Postgres-only config. Live Google OAuth sign-in also needs its own browser/client configuration check. A publicly reachable Django web service and DNS for the application domain remain separate hosting work.
 
 ### Completed on 15 October 2026
 

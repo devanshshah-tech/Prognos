@@ -18,9 +18,9 @@ services:
       - key: DJANGO_SECRET_KEY
         generateValue: true
       - key: DJANGO_ALLOWED_HOSTS
-        value: records.bulkhead.cc,prognos.bulkhead.cc,prognos.sureshots.in
+        value: prognos.sureshots.in,prognos.bulkhead.cc
       - key: DJANGO_CSRF_TRUSTED_ORIGINS
-        value: https://records.bulkhead.cc,https://prognos.bulkhead.cc,https://prognos.sureshots.in
+        value: https://prognos.sureshots.in,https://prognos.bulkhead.cc
       - key: BIND_HOST
         value: 0.0.0.0
       - key: TRUST_HTTPS_PROXY
