@@ -1,0 +1,13 @@
+{% extends 'base_entrance.html' %}
+{% block title %}Workspace applications{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Apply for a workspace</h1>
+  <p>Google email: <strong>{{ email }}</strong></p>
+  <p>Clinic ₹{{ prices.clinic }} or Hospital ₹{{ prices.hospital }}, one-time payment.</p>
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button>Save application</button></form>
+</section>
+{% if applications %}<section class="card"><h2>Previous applications</h2>
+  {% for application in applications %}<p><a href="{% url 'workspace_application' application.pk %}">{{ application.workspace_name }}</a> &middot; {{ application.status_label }}</p>{% endfor %}
+</section>{% endif %}
+{% endblock %}

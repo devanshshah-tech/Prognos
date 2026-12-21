@@ -3,7 +3,7 @@
 {% block content %}
 <article class="card">
   <h1>Privacy policy</h1>
-  <p>Last updated: 10 December 2026</p>
+  <p>Last updated: {% if applications_enabled %}21 December 2026{% else %}10 December 2026{% endif %}</p>
   <a class="button secondary" href="{% url 'index' %}">Back to home</a>
   <h2>Purpose and responsibility</h2>
   <p>{{ app_name }} supports authorized clinical staff at participating hospitals. Assistants document visits and propose diagnoses for doctor-led teaching. Doctors can review records and compare clinical photographs during follow-up. This is not a public patient-photo service or an automated diagnosis service. The clinic administering the records is responsible for their clinical use and for handling privacy requests.</p>
@@ -21,6 +21,7 @@
   <p>Each hospital workspace connects its own Google Drive storage account. The application stores encrypted authorization credentials so it can access app-managed files when authorized staff use the service. Private preview thumbnails are stored in the application database and require the same clinical permissions as the original photographs.</p>
   <p>Google user data is used only for the functions described here. We do not sell it, use it for advertising, or use it to train general-purpose AI models. Our use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements.</p>
   <h2>Storage, sharing and access</h2>
+  {% if applications_enabled %}<p>Workspace applicants provide their Google-verified email and name, clinic or hospital name, city and optional contact number. PROGNOS stores the application and verification status to review eligibility. Resend delivers the verification and approval emails using the applicant's email address. Application emails contain no clinical records or photographs.</p>{% endif %}
   <p>Render hosts the application, Neon PostgreSQL stores structured records and account/access data, and Google Drive stores clinical photographs under the clinic's authorized account. Cloudflare provides domain/DNS and may proxy website traffic. Providers process information needed to deliver their services under their own terms and security practices. Application and database hosting are in Singapore; processing is not confined to India.</p>
   <p>Assistants may submit during an active access grant. Browsing clinical records and retrieving photographs require explicit doctor permissions; access administrators manage invitations and grants. Clinic storage-account owners and authorized infrastructure administrators may also have administrative access. Information may be disclosed when required by applicable law. Clinical images are not sent as email attachments or intentionally published through public media links.</p>
   <p>In hospital workspaces, members act within their assigned hospital and role. A treating doctor can grant another eligible doctor in the same hospital time-limited access to a visit. Platform administrators can review records within a selected hospital after two-factor authentication. The application records their access in the audit log.</p>

@@ -11,6 +11,7 @@ from allauth.mfa.adapter import DefaultMFAAdapter
 from cryptography.fernet import Fernet, MultiFernet
 from django.conf import settings
 from django.utils.crypto import salted_hmac
+from django.urls import reverse
 import base64
 from .access import active_grant, can_review
 from .workspace_access import (
@@ -68,7 +69,20 @@ class InvitedSocialAdapter(DefaultSocialAccountAdapter):
         verified = [e.email for e in sociallogin.email_addresses if e.verified]
         return bool(verified) and (any(active_grant(e) for e in verified) or
             (sociallogin.is_existing and can_review(sociallogin.user)) or
-            workspace_signin_allowed(sociallogin, verified))
+            workspace_signin_allowed(sociallogin, verified) or self.applicant_login_allowed(sociallogin, verified))
+
+    def applicant_login_allowed(self, sociallogin, verified):
+        if not settings.WORKSPACE_APPLICATIONS_ENABLED:
+            return False
+        state = sociallogin.state or {}
+        profile = sociallogin.account.extra_data or {}
+        email = profile.get('email')
+        return bool(state.get('next') == reverse('workspace_applications') and state.get('process', 'login') == 'login'
+            and sociallogin.user.is_active and not sociallogin.user.is_staff and not sociallogin.user.is_superuser
+            and sociallogin.account.uid and isinstance(email, str)
+            and (profile.get('email_verified') is True or profile.get('verified_email') is True)
+            and authoritative_google_email(profile, email)
+            and email.lower() in {value.lower() for value in verified})
 
     def pre_social_login(self, request, sociallogin):
         if not self.allowed(sociallogin):

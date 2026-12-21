@@ -200,12 +200,15 @@ def accept_hospital_invitation(request, invitation_id):
         initial = get_object_or_404(matching)
         hospital = get_object_or_404(Hospital.objects.select_for_update(), pk=initial.hospital_id, active=True)
         invite = get_object_or_404(matching.select_for_update(of=('self',)))
+        subject = accounts[invite.email]
+        application = getattr(invite, 'application', None)
+        if application and application.google_subject != subject:
+            raise PermissionDenied
         if requires_workspace_mfa(hospital, invite.role) and (response := mfa_required(request)):
             return response
         if hospital.is_clinic and (invite.role not in (ROLES.OWNER, ROLES.ASSISTANT) or
                 (invite.role == ROLES.OWNER and hospital.memberships.filter(role=ROLES.OWNER).exclude(user=request.user).exists())):
             return HttpResponse('This clinic supports one treating doctor. Ask the platform administrator to review the invitation.', status=409)
-        subject = accounts[invite.email]
         clinical_name = ''
         if invite.role == ROLES.DOCTOR or (hospital.is_clinic and invite.role == ROLES.OWNER):
             profile = SocialAccount.objects.get(user=request.user, provider='google', uid=subject).extra_data or {}

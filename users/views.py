@@ -62,7 +62,7 @@ def health(request):
 @require_GET
 @never_cache
 def privacy_policy(request):
-    return render(request, 'privacy_policy.html')
+    return render(request, 'privacy_policy.html', {'applications_enabled': settings.WORKSPACE_APPLICATIONS_ENABLED})
 
 
 @never_cache
@@ -126,6 +126,7 @@ def index(request):
                     workspace['legacy_access'] for workspace in admin_workspaces):
                 legacy_access_url = reverse('legacy_assistant_access')
     return render(request, 'index.html', {'can_submit': submit, 'can_review': review, 'platform_status': platform,
+        'applications_enabled': settings.WORKSPACE_APPLICATIONS_ENABLED,
         'workspace_role': workspace_role, 'hospital': hospital, 'doctor_only': doctor_only,
         'legacy_access_url': legacy_access_url,
         'admin_workspaces': admin_workspaces,

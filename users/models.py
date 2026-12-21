@@ -10,6 +10,7 @@ from .workspace_models import (
     Hospital, HospitalAssignment, HospitalDriveAttempt, HospitalDriveConnection, HospitalEvent, HospitalInvitation,
     HospitalMembership, HospitalSite, PlatformAdministrator, VisitReviewGrant,
 )
+from .application_models import ApplicationPayment, WorkspaceApplication
 
 
 def one_year_from_now():

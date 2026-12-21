@@ -15,6 +15,7 @@
   {% if not user.is_authenticated %}
     <p>Sign in using the Google account invited by your administrator.</p>
     <a class="button" href="{% provider_login_url 'google' %}">Sign in with Google</a>
+    {% if applications_enabled %}<a class="button secondary" href="{% url 'workspace_interest' %}">Interested? Get Access</a>{% endif %}
   {% else %}
     <p>Signed in as <strong>{{ display_name }}</strong>.</p>
     <div class="actions">
@@ -22,6 +23,7 @@
       {% if platform_status == 'active' %}
         <a class="button" href="{% url 'platform_hospitals' %}">Manage hospitals and clinics</a>
         <a class="button secondary" href="{% url 'platform_administrators' %}">Platform administrators</a>
+        {% if applications_enabled %}<a class="button secondary" href="{% url 'platform_applications' %}">Applications &amp; Payments</a>{% endif %}
       {% elif workspace_role %}
         {% if doctor_only and hospital %}
           <a class="button" href="{% url 'hospital_home' hospital.pk %}">Open hospital</a>
@@ -30,6 +32,7 @@
         {% endif %}
       {% endif %}
       {% if not platform_status %}
+        {% if applications_enabled %}<a class="button secondary" href="{% url 'workspace_interest' %}">Workspace applications</a>{% endif %}
         {% if can_submit %}<a class="button" href="{% url 'submit_patient_details' %}">New patient visit{% if separate_original_capture %} &middot; Original records{% endif %}</a>{% endif %}
         {% if can_review and not admin_workspaces %}<a class="button secondary" href="{% url 'recent_visits' %}">Recent visits</a><a class="button" href="{% url 'doctor_search' %}">Find records and compare photos</a>{% endif %}
         {% if legacy_access_url %}<a class="button secondary" href="{{ legacy_access_url }}">{% if admin_workspaces %}Original assistant grants{% else %}Manage Assistants{% endif %}</a>{% endif %}

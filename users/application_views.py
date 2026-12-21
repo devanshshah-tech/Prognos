@@ -1,0 +1,253 @@
+from datetime import timedelta
+import secrets
+
+import requests
+from allauth.socialaccount.models import SocialAccount
+from django import forms
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.db import IntegrityError, transaction
+from django.http import Http404, HttpResponseBadRequest
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.utils.crypto import constant_time_compare, salted_hmac
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
+
+from .application_models import ApplicationPayment, PRICE_PAISE, WorkspaceApplication
+from .models import Hospital, HospitalMembership
+from .workspace_access import authoritative_google_email, is_platform_admin, verified_google_accounts
+from .workspace_views import audit, mfa_required, new_invitation
+
+
+PRICE_LABELS = {plan: f'{paise // 100:,}' for plan, paise in PRICE_PAISE.items()}
+
+
+class ApplicationForm(forms.ModelForm):
+    class Meta:
+        model = WorkspaceApplication
+        fields = ('first_name', 'last_name', 'workspace_type', 'workspace_name', 'city', 'contact_number')
+        labels = {'workspace_name': 'Clinic or hospital name', 'workspace_type': 'Workspace type',
+                  'contact_number': 'Contact number (optional)'}
+
+
+class VerificationForm(forms.Form):
+    code = forms.RegexField(regex=r'^[0-9]{6}$', label='Email verification code', max_length=6,
+                            widget=forms.TextInput(attrs={'inputmode': 'numeric', 'autocomplete': 'one-time-code'}))
+
+
+def require_applications_enabled():
+    if not settings.WORKSPACE_APPLICATIONS_ENABLED:
+        raise Http404
+
+
+def applicant_identity(request):
+    accounts = verified_google_accounts(request)
+    if len(accounts) != 1:
+        raise PermissionDenied
+    return next(iter(accounts.items()))
+
+
+def send_application_email(email, subject, body):
+    if not settings.APPLICATION_EMAIL_API_KEY or not settings.APPLICATION_EMAIL_FROM:
+        return False
+    try:
+        response = requests.post('https://api.resend.com/emails', timeout=(3, 8),
+            headers={'Authorization': f'Bearer {settings.APPLICATION_EMAIL_API_KEY}'},
+            json={'from': settings.APPLICATION_EMAIL_FROM, 'to': [email], 'subject': subject, 'text': body},
+            allow_redirects=False)
+        return response.status_code in (200, 201, 202)
+    except requests.RequestException:
+        return False
+
+
+def otp_digest(application, code):
+    return salted_hmac('workspace_application_otp', f'{application.pk}:{code}', algorithm='sha256').hexdigest()
+
+
+@never_cache
+@require_GET
+def interest(request):
+    require_applications_enabled()
+    return render(request, 'applications/interest.html', {'prices': PRICE_LABELS})
+
+
+@login_required
+@never_cache
+@require_http_methods(['GET', 'POST'])
+def applications(request):
+    require_applications_enabled()
+    email, subject = applicant_identity(request)
+    records = WorkspaceApplication.objects.filter(user=request.user, google_subject=subject, email=email).order_by('-created_at')
+    existing = records.filter(approved_invitation__isnull=True).first()
+    if existing:
+        return redirect('workspace_application', application_id=existing.pk)
+    profile = SocialAccount.objects.get(user=request.user, provider='google', uid=subject).extra_data or {}
+    form = ApplicationForm(request.POST if request.method == 'POST' else None, initial={
+        'first_name': request.user.first_name or profile.get('given_name', ''),
+        'last_name': request.user.last_name or profile.get('family_name', '')})
+    if form.is_valid():
+        try:
+            with transaction.atomic():
+                application = form.save(commit=False)
+                application.user = request.user
+                application.google_subject = subject
+                application.email = email
+                application.amount_paise = PRICE_PAISE[application.workspace_type]
+                application.save()
+                audit(request, 'workspace_application_created', object_id=application.pk)
+        except IntegrityError:
+            application = records.filter(approved_invitation__isnull=True).first()
+            if application is None:
+                form.add_error(None, 'An application for this Google identity already exists. Contact support if your email has changed.')
+            else:
+                return redirect('workspace_application', application_id=application.pk)
+        else:
+            return redirect('workspace_application', application_id=application.pk)
+    return render(request, 'applications/list.html', {'form': form, 'applications': records, 'email': email, 'prices': PRICE_LABELS,
+                                                     'display_role': 'Applicant'})
+
+
+def send_verification(request, application):
+    now = timezone.now()
+    if not settings.APPLICATION_EMAIL_API_KEY or not settings.APPLICATION_EMAIL_FROM:
+        messages.error(request, 'Email verification is temporarily unavailable.')
+        return None
+    if application.otp_sent_at and now - application.otp_sent_at < timedelta(minutes=1):
+        messages.error(request, 'Wait one minute before requesting another code.')
+        return None
+    if not application.otp_window_start or now - application.otp_window_start >= timedelta(days=1):
+        application.otp_window_start = now
+        application.otp_send_count = 0
+    if application.otp_send_count >= 5:
+        messages.error(request, 'The daily verification code limit has been reached. Try again tomorrow.')
+        return None
+    code = f'{secrets.randbelow(1000000):06d}'
+    application.otp_digest = otp_digest(application, code)
+    application.otp_expires_at = now + timedelta(minutes=5)
+    application.otp_sent_at = now
+    application.otp_attempts = 0
+    application.otp_send_count += 1
+    application.save(update_fields=['otp_digest', 'otp_expires_at', 'otp_sent_at', 'otp_attempts',
+                                    'otp_window_start', 'otp_send_count'])
+    return code
+
+
+def verify_code(request, application, code):
+    now = timezone.now()
+    if (not application.otp_digest or not application.otp_expires_at or application.otp_expires_at <= now
+            or application.otp_attempts >= 5):
+        messages.error(request, 'Request a new verification code.')
+        return
+    if not constant_time_compare(application.otp_digest, otp_digest(application, code)):
+        application.otp_attempts += 1
+        application.save(update_fields=['otp_attempts'])
+        messages.error(request, 'The code is incorrect. Request a new code after five incorrect attempts.')
+        return
+    application.email_verified_at = now
+    application.otp_digest = ''
+    application.otp_expires_at = None
+    application.save(update_fields=['email_verified_at', 'otp_digest', 'otp_expires_at'])
+    audit(request, 'workspace_application_email_verified', object_id=application.pk)
+    messages.success(request, 'Your email address is verified.')
+
+
+@login_required
+@never_cache
+@require_http_methods(['GET', 'POST'])
+def application_detail(request, application_id):
+    require_applications_enabled()
+    email, subject = applicant_identity(request)
+    records = WorkspaceApplication.objects.filter(user=request.user, google_subject=subject, email=email)
+    form = VerificationForm()
+    application = get_object_or_404(records, pk=application_id)
+    edit_form = ApplicationForm(instance=application) if not application.email_verified_at else None
+    if request.method == 'POST':
+        code_to_send = None
+        with transaction.atomic():
+            application = get_object_or_404(records.select_for_update(), pk=application_id)
+            if application.email_verified_at:
+                return redirect('workspace_application', application_id=application_id)
+            action = request.POST.get('action')
+            if action == 'edit':
+                edit_form = ApplicationForm(request.POST, instance=application)
+                if not edit_form.is_valid():
+                    return render(request, 'applications/detail.html', {'application': application, 'form': form,
+                        'edit_form': edit_form, 'display_role': 'Applicant'})
+                application = edit_form.save(commit=False)
+                application.amount_paise = PRICE_PAISE[application.workspace_type]
+                application.save(update_fields=[*edit_form.fields, 'amount_paise'])
+                audit(request, 'workspace_application_updated', object_id=application.pk)
+                messages.success(request, 'Application details updated.')
+            elif action == 'send':
+                code_to_send = send_verification(request, application)
+            elif action == 'verify':
+                form = VerificationForm(request.POST)
+                if form.is_valid():
+                    verify_code(request, application, form.cleaned_data['code'])
+                else:
+                    return render(request, 'applications/detail.html', {'application': application, 'form': form,
+                        'edit_form': edit_form, 'display_role': 'Applicant'})
+            else:
+                return HttpResponseBadRequest('Unknown application action.')
+        if code_to_send is not None:
+            if send_application_email(email, 'PROGNOS email verification',
+                    f'Your PROGNOS verification code is {code_to_send}. It expires in five minutes.'):
+                messages.success(request, 'A verification code has been sent to your Google email address.')
+            else:
+                messages.error(request, 'We could not confirm email delivery. Try requesting another code in one minute.')
+        return redirect('workspace_application', application_id=application_id)
+    return render(request, 'applications/detail.html', {'application': application, 'form': form,
+                                                      'edit_form': edit_form, 'display_role': 'Applicant'})
+
+
+@login_required
+@never_cache
+@require_GET
+def platform_applications(request):
+    require_applications_enabled()
+    if not is_platform_admin(request):
+        raise PermissionDenied
+    if response := mfa_required(request):
+        return response
+    records = WorkspaceApplication.objects.select_related('payment', 'approved_invitation__hospital').defer(
+        'approved_invitation__hospital__logo').order_by('-created_at')
+    return render(request, 'applications/platform.html', {'applications': records})
+
+
+@login_required
+@require_POST
+def grant_application_access(request, application_id):
+    require_applications_enabled()
+    if not is_platform_admin(request):
+        raise PermissionDenied
+    if response := mfa_required(request):
+        return response
+    with transaction.atomic():
+        application = get_object_or_404(WorkspaceApplication.objects.select_for_update().select_related('user'), pk=application_id)
+        if application.approved_invitation_id:
+            return redirect('platform_applications')
+        payment = ApplicationPayment.objects.select_for_update().filter(application=application).first()
+        if not (application.email_verified_at and payment and payment.live_mode and not payment.refunded_at
+                and payment.currency == 'INR' and payment.amount_paise == application.amount_paise):
+            return HttpResponseBadRequest('A verified live payment and confirmed email are required.')
+        account = SocialAccount.objects.filter(user=application.user, provider='google', uid=application.google_subject).first()
+        profile = (account.extra_data or {}) if account else {}
+        if not (application.user.is_active and isinstance(profile.get('email'), str)
+                and profile['email'].lower() == application.email
+                and authoritative_google_email(profile, application.email)
+                and (profile.get('email_verified') is True or profile.get('verified_email') is True)):
+            return HttpResponseBadRequest('The applicant Google identity must be reviewed first.')
+        hospital = Hospital.objects.create(name=application.workspace_name, workspace_type=application.workspace_type)
+        application.approved_invitation = new_invitation(hospital, application.email, HospitalMembership.Role.OWNER)
+        application.approved_at = timezone.now()
+        application.save(update_fields=['approved_invitation', 'approved_at'])
+        audit(request, 'workspace_application_approved', hospital, application.pk)
+    if not send_application_email(application.email, 'PROGNOS workspace approved',
+            'Your PROGNOS workspace application has been approved. Sign in at https://prognos.sureshots.in/ to accept your invitation.'):
+        messages.warning(request, 'Access granted. Approval email delivery could not be confirmed.')
+    else:
+        messages.success(request, 'Access granted and approval email sent.')
+    return redirect('platform_applications')

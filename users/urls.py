@@ -1,8 +1,14 @@
 from django.urls import include, path
 from . import views
+from . import application_views
 
 urlpatterns = [
     path('', include('users.workspace_urls')),
+    path('apply/', application_views.interest, name='workspace_interest'),
+    path('apply/applications/', application_views.applications, name='workspace_applications'),
+    path('apply/applications/<uuid:application_id>/', application_views.application_detail, name='workspace_application'),
+    path('platform/applications/', application_views.platform_applications, name='platform_applications'),
+    path('platform/applications/<uuid:application_id>/grant/', application_views.grant_application_access, name='grant_application_access'),
     path('privacy/', views.privacy_policy, name='privacy_policy'),
     path('health/', views.health, name='health'),
     path('', views.index, name='index'),

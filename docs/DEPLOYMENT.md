@@ -80,6 +80,10 @@ Google OAuth must use the exact production callback `https://YOUR-DOMAIN/account
 Deployment is manual until server identity and secure access are configured. Never attach a production self-hosted runner to untrusted pull-request jobs. For GitHub Free, use hosted CI with synthetic data and cancel superseded builds; confirm your account's included minutes rather than assuming unlimited private-repository execution.
 
 
+## Workspace application preparation
+
+The applicant registration and approval foundation uses `WORKSPACE_APPLICATIONS_ENABLED=false` by default. To test email verification in a synthetic environment, configure `APPLICATION_EMAIL_API_KEY` with a Resend API key and `APPLICATION_EMAIL_FROM` with a verified sender. Store these values in the service secret configuration. Use a dedicated sender for application and approval email, with SPF and DKIM configured as requested by the provider. Do not use real patient details or clinical email content. Payment collection remains unavailable. The payment record is reserved for verified gateway captures, and the platform approval endpoint rejects missing, test, refunded or incorrect-amount payments. Live activation requires merchant verification, verified webhook integration, published payment and refund terms, and end-to-end synthetic and controlled payment testing.
+
 ## Versioned releases and changelog
 
 The primary production URL is `https://prognos.sureshots.in/`. The service retains `prognos.bulkhead.cc` in the explicit Django host and CSRF allowlists temporarily during the transition. Google sign-in uses `https://prognos.sureshots.in/accounts/google/login/callback/` on the sign-in OAuth client. Workspace Drive authorization uses `https://prognos.sureshots.in/workspaces/drive/callback/` on the storage OAuth client. Initiate Drive connections and reconnections from the primary domain so the callback uses the same browser session. Existing storage credentials and photograph references are retained.
