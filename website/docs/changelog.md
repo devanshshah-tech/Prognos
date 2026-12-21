@@ -10,6 +10,10 @@ PROGNOS versions mark verified application deployments. Dates below are in India
 
 Historical releases preserve the original deployed code. Use the latest release for current dependency updates.
 
+## [v0.8.3](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.8.3) - 21 December 2026
+
+- Administrators with a single active workspace and no pending invitations open that workspace directly from the homepage workspace button. Administrators with multiple memberships or pending invitations continue to see the workspace directory.
+
 ## [v0.8.2](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.8.2) - 21 December 2026
 
 - Assistant management is available through **Manage Assistants** in the hospital workspace. Duplicate hospital administrator homepage shortcuts have been removed.
