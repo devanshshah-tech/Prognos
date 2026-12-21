@@ -221,6 +221,9 @@ class ApplicationTests(TestCase):
         detail = reverse('workspace_application', args=[application.pk])
         with patch('users.application_views.requests.post') as send:
             with override_settings(APPLICATION_EMAIL_API_KEY=''):
+                self.assertContains(client.get(detail), 'Email verification is currently unavailable')
+                self.assertContains(client.get(detail), '<button disabled>Send verification code</button>')
+                self.assertContains(client.get(reverse('workspace_interest')), 'Email verification and payment collection are currently unavailable')
                 self.assertEqual(client.post(detail, {'action': 'send'}).status_code, 302)
                 send.assert_not_called()
             send.return_value.status_code = 503

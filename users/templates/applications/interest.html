@@ -4,7 +4,8 @@
 {% block content %}
 <section class="card">
   <h1>Get PROGNOS</h1>
-  <p>Choose the workspace that suits your practice. Prices are one-time payments. Applications open for email verification before payment collection becomes available.</p>
+  <p>Choose the workspace that suits your practice. Prices are one-time payments.</p>
+  <p class="notice">Registration preview. {% if not email_configured %}Email verification and payment collection are currently unavailable.{% else %}Payment collection is currently unavailable.{% endif %}</p>
   <div class="actions">
     <div class="card"><h2>Clinic</h2><p><strong>₹{{ prices.clinic }}</strong></p><p>One treating doctor, optional assistants, treatment sites and private Google Drive storage.</p></div>
     <div class="card"><h2>Hospital</h2><p><strong>₹{{ prices.hospital }}</strong></p><p>Multiple treating doctors and administrators, assistant access, treatment sites and private Google Drive storage.</p></div>

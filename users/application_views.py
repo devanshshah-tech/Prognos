@@ -50,8 +50,12 @@ def applicant_identity(request):
     return next(iter(accounts.items()))
 
 
+def application_email_configured():
+    return bool(settings.APPLICATION_EMAIL_API_KEY and settings.APPLICATION_EMAIL_FROM)
+
+
 def send_application_email(email, subject, body):
-    if not settings.APPLICATION_EMAIL_API_KEY or not settings.APPLICATION_EMAIL_FROM:
+    if not application_email_configured():
         return False
     try:
         response = requests.post('https://api.resend.com/emails', timeout=(3, 8),
@@ -71,7 +75,8 @@ def otp_digest(application, code):
 @require_GET
 def interest(request):
     require_applications_enabled()
-    return render(request, 'applications/interest.html', {'prices': PRICE_LABELS})
+    return render(request, 'applications/interest.html', {'prices': PRICE_LABELS,
+                                                         'email_configured': application_email_configured()})
 
 
 @login_required
@@ -112,7 +117,7 @@ def applications(request):
 
 def send_verification(request, application):
     now = timezone.now()
-    if not settings.APPLICATION_EMAIL_API_KEY or not settings.APPLICATION_EMAIL_FROM:
+    if not application_email_configured():
         messages.error(request, 'Email verification is temporarily unavailable.')
         return None
     if application.otp_sent_at and now - application.otp_sent_at < timedelta(minutes=1):
@@ -175,7 +180,7 @@ def application_detail(request, application_id):
                 edit_form = ApplicationForm(request.POST, instance=application)
                 if not edit_form.is_valid():
                     return render(request, 'applications/detail.html', {'application': application, 'form': form,
-                        'edit_form': edit_form, 'display_role': 'Applicant'})
+                        'edit_form': edit_form, 'display_role': 'Applicant', 'email_configured': application_email_configured()})
                 application = edit_form.save(commit=False)
                 application.amount_paise = PRICE_PAISE[application.workspace_type]
                 application.save(update_fields=[*edit_form.fields, 'amount_paise'])
@@ -189,7 +194,7 @@ def application_detail(request, application_id):
                     verify_code(request, application, form.cleaned_data['code'])
                 else:
                     return render(request, 'applications/detail.html', {'application': application, 'form': form,
-                        'edit_form': edit_form, 'display_role': 'Applicant'})
+                        'edit_form': edit_form, 'display_role': 'Applicant', 'email_configured': application_email_configured()})
             else:
                 return HttpResponseBadRequest('Unknown application action.')
         if code_to_send is not None:
@@ -200,7 +205,7 @@ def application_detail(request, application_id):
                 messages.error(request, 'We could not confirm email delivery. Try requesting another code in one minute.')
         return redirect('workspace_application', application_id=application_id)
     return render(request, 'applications/detail.html', {'application': application, 'form': form,
-                                                      'edit_form': edit_form, 'display_role': 'Applicant'})
+        'edit_form': edit_form, 'display_role': 'Applicant', 'email_configured': application_email_configured()})
 
 
 @login_required

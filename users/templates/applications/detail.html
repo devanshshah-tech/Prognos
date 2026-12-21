@@ -15,7 +15,8 @@
     <details{% if edit_form.errors %} open{% endif %}><summary>Edit application details</summary>
       <form method="post">{% csrf_token %}<input type="hidden" name="action" value="edit">{{ edit_form.as_p }}<button>Save details</button></form>
     </details>
-    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="send"><button>Send verification code</button></form>
+    {% if email_configured %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="send"><button>Send verification code</button></form>
+    {% else %}<p class="notice">Your application is saved. Email verification is currently unavailable.</p><button disabled>Send verification code</button>{% endif %}
     {% if application.otp_sent_at %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="verify">{{ form.as_p }}<button>Verify email</button></form>{% endif %}
   {% elif application.can_grant_access %}
     <p>Your payment has been confirmed. Your application is awaiting platform administrator approval.</p>
