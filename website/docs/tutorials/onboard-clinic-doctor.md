@@ -11,10 +11,9 @@ Use this tutorial if you have been invited as the doctor of a new clinic. You ca
 
 1. Open [PROGNOS](https://prognos.bulkhead.cc/) and sign in using the invited Google account.
 2. Open **Hospital and clinic workspaces** and select **Accept invitation** for your clinic.
-3. Complete [authenticator setup](../how-to/set-up-an-authenticator.md) when prompted.
-4. Confirm that the clinic name and **Clinic doctor** role are correct.
+3. Confirm that the clinic name and **Clinic doctor** role are correct.
 
-You are automatically assigned as the treating doctor for this clinic.
+You are automatically assigned as the treating doctor for this clinic. PROGNOS does not require an authenticator code for clinic doctors. If you previously enrolled an authenticator, you can deactivate it using **Manage sign-in authenticator** on the clinic dashboard and complete the account verification prompt. Hospital and platform administration still require authenticator verification.
 
 ## 2. Connect photo storage
 

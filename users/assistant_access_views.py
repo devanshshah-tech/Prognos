@@ -122,8 +122,9 @@ def revoke_workspace_access(request, hospital, data):
 def assistant_access(request, hospital_id=None):
     hospital = None
     if hospital_id is not None:
-        hospital = staff_member(request, hospital_id).hospital
-        if response := mfa_required(request):
+        member = staff_member(request, hospital_id)
+        hospital = member.hospital
+        if response := mfa_required(request, member=member):
             return response
         legacy_available = workspace_has_legacy_access(request.user, hospital)
         legacy = request.GET.get('scope') == 'legacy'
@@ -146,7 +147,7 @@ def assistant_access(request, hospital_id=None):
     with transaction.atomic():
         if hospital is not None and request.method == 'POST':
             Hospital.objects.select_for_update().get(pk=hospital.pk)
-            staff_member(request, hospital.pk)
+            staff_member(request, hospital.pk, check_mfa=True)
             if legacy and not workspace_has_legacy_access(request.user, hospital):
                 raise PermissionDenied
         grants = AssistantAccess.objects.order_by('batch', 'email') if legacy else None
@@ -224,7 +225,7 @@ def edit_legacy_grant(request, grant_id, hospital_id=None):
     with transaction.atomic():
         if hospital is not None and request.method == 'POST':
             Hospital.objects.select_for_update().get(pk=hospital.pk)
-            staff_member(request, hospital.pk)
+            staff_member(request, hospital.pk, check_mfa=True)
             if not workspace_has_legacy_access(request.user, hospital):
                 raise PermissionDenied
         grant = get_object_or_404(AssistantAccess.objects.select_for_update(), pk=grant_id)

@@ -107,7 +107,11 @@ def recent_admin_google_signin(request):
         return False
     if not (PlatformAdministrator.objects.filter(active=True, google_subject__isnull=True, email__in=accounts).exists()
             or HospitalInvitation.pending().filter(email__in=accounts, role__in=(
-                HospitalMembership.Role.OWNER, HospitalMembership.Role.MANAGER)).exists()):
+                HospitalMembership.Role.OWNER, HospitalMembership.Role.MANAGER)).exclude(
+                    hospital__workspace_type=Hospital.Type.CLINIC, role=HospitalMembership.Role.OWNER).exists()
+            or active_memberships(request).filter(role__in=(
+                HospitalMembership.Role.OWNER, HospitalMembership.Role.MANAGER)).exclude(
+                    hospital__workspace_type=Hospital.Type.CLINIC, role=HospitalMembership.Role.OWNER).exists()):
         return False
     now = time()
     subjects = accounts.values()
@@ -146,6 +150,15 @@ def can_manage_staff(member):
 def has_workspace_mfa(request):
     return is_mfa_enabled(request.user) and any(
         entry.get('method') == 'mfa' for entry in get_authentication_records(request, request.user))
+
+
+def requires_workspace_mfa(hospital, role):
+    return role in (HospitalMembership.Role.OWNER, HospitalMembership.Role.MANAGER) and not (
+        hospital.is_clinic and role == HospitalMembership.Role.OWNER)
+
+
+def meets_workspace_mfa(request, member):
+    return not requires_workspace_mfa(member.hospital, member.role) or has_workspace_mfa(request)
 
 
 def platform_selected_hospital(request, hospital_id):
@@ -192,7 +205,7 @@ def clinical_membership(request, hospital_id):
     member = workspace_membership(request, hospital_id)
     if not workspace_clinical_available(member):
         raise Http404
-    if can_manage_staff(member) and not has_workspace_mfa(request):
+    if not meets_workspace_mfa(request, member):
         raise PermissionDenied
     return member
 

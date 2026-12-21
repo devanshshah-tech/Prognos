@@ -92,7 +92,7 @@ class HospitalWorkspaceTests(TestCase):
     def test_clinic_owner_onboarding_capture_assistant_and_revocation(self):
         operator = self.user('clinic-operator', mfa=True)
         PlatformAdministrator.objects.create(email=operator.email, google_subject='subject-clinic-operator')
-        doctor = self.user('clinic-doctor', mfa=True)
+        doctor = self.user('clinic-doctor')
         assistant = self.user('clinic-assistant')
         platform = self.login(operator, mfa=True, client=Client())
         self.assertEqual(platform.post(reverse('platform_hospitals'), {
@@ -103,9 +103,8 @@ class HospitalWorkspaceTests(TestCase):
         self.assertEqual(invitation.role_label, 'Clinic doctor')
         owner_client = self.login(doctor, client=Client())
         accept = reverse('accept_hospital_invitation', args=[invitation.pk])
-        self.assertEqual(owner_client.post(accept).status_code, 403)
-        self.login(doctor, mfa=True, client=owner_client)
         self.assertEqual(owner_client.post(accept).status_code, 302)
+        self.assertFalse(Authenticator.objects.filter(user=doctor).exists())
         clinic.refresh_from_db()
         member = clinic.memberships.get(user=doctor)
         self.assertTrue(member.can_treat)
@@ -116,6 +115,7 @@ class HospitalWorkspaceTests(TestCase):
         self.assertRedirects(owner_client.get(reverse('index')), home)
         self.assertContains(owner_client.get(home), 'Clinic doctor')
         self.assertContains(owner_client.get(home), 'Connect Google Drive')
+        self.assertNotContains(owner_client.get(home), 'Sign in with your authenticator')
         self.assertEqual(owner_client.get(capture).status_code, 404)
         redirect_uri = 'https://records.example.test' + reverse('hospital_drive_callback')
         with override_settings(HOSPITAL_DRIVE_CLIENT_ID='synthetic-client', HOSPITAL_DRIVE_CLIENT_SECRET='test-secret',
@@ -141,6 +141,14 @@ class HospitalWorkspaceTests(TestCase):
         clinic.refresh_from_db()
         self.assertEqual(clinic.default_doctor, member)
         self.assertEqual(owner_client.post(reverse('hospital_staff', args=[clinic.pk]), {'email':assistant.email}).status_code, 400)
+        sites = reverse('hospital_events', args=[clinic.pk])
+        self.assertEqual(owner_client.get(sites).status_code, 200)
+        self.assertEqual(owner_client.post(reverse('add_hospital_event', args=[clinic.pk]), {
+            'name':'Synthetic camp', 'kind':'camp'}).status_code, 302)
+        event = clinic.events.get(name='Synthetic camp')
+        self.assertEqual(owner_client.post(reverse('edit_hospital_event', args=[clinic.pk, event.pk]), {
+            'name':'Synthetic changed camp', 'kind':'camp'}).status_code, 302)
+        self.assertEqual(owner_client.post(reverse('archive_hospital_event', args=[clinic.pk, event.pk])).status_code, 302)
         self.assertEqual(owner_client.post(access, {'emails':assistant.email, 'reason':'Synthetic assistant'}).status_code, 302)
         invited = HospitalInvitation.pending().get(hospital=clinic, email=assistant.email)
         self.assertEqual(invited.assistant_batch, '')
@@ -172,7 +180,14 @@ class HospitalWorkspaceTests(TestCase):
         self.assertEqual(owner_client.get(thumbnail).status_code, 200)
         self.assertEqual(assistant_client.get(thumbnail).status_code, 403)
         self.assertEqual(outsider.get(thumbnail).status_code, 404)
-        self.assertEqual(self.login(doctor, client=Client()).get(thumbnail).status_code, 403)
+        self.assertEqual(self.login(doctor, client=Client()).get(thumbnail).status_code, 200)
+        self.assertEqual(self.login(doctor, client=Client(), subject='unverified-subject').get(thumbnail).status_code, 404)
+        self.member(self.anand, doctor, 'owner')
+        Hospital.objects.filter(pk=self.anand.pk).update(clinical_enabled=True)
+        self.assertEqual(owner_client.get(reverse('hospital_settings', args=[self.anand.pk])).status_code, 403)
+        self.assertEqual(owner_client.get(reverse('hospital_drive_settings', args=[self.anand.pk])).status_code, 403)
+        self.assertEqual(owner_client.get(reverse('workspace_recent_visits', args=[self.anand.pk])).status_code, 403)
+        self.assertEqual(owner_client.get(recent).status_code, 200)
         assistant_member = clinic.memberships.get(user=assistant)
         self.assertEqual(owner_client.post(access, {'action':'revoke', 'members':[assistant_member.pk], 'reason':'Synthetic revoke'}).status_code, 302)
         self.assertEqual(assistant_client.get(capture).status_code, 404)
@@ -185,6 +200,11 @@ class HospitalWorkspaceTests(TestCase):
         self.assertEqual(clinic.drive_connections.get().pk, connection_id)
         self.assertEqual(clinic.default_doctor_id, member.pk)
         self.assertEqual(set(Photo.objects.filter(visit__patient__hospital=clinic).values_list('pk', flat=True)), photo_ids)
+        self.assertEqual(owner_client.get(recent).status_code, 403)
+        self.assertContains(owner_client.get(settings_url), 'Set up authenticator', status_code=403)
+        self.assertEqual(owner_client.get(reverse('mfa_activate_totp')).status_code, 200)
+        Authenticator.objects.create(user=doctor, type=Authenticator.Type.TOTP, data={})
+        self.login(doctor, mfa=True, client=owner_client)
         self.assertEqual(owner_client.get(recent).status_code, 200)
 
     def test_clinic_single_owner_and_confirmed_upgrade(self):
@@ -199,6 +219,8 @@ class HospitalWorkspaceTests(TestCase):
         self.assertContains(platform.post(manage, {'action':'invite', 'owner_email':another.email}), 'A clinic supports one doctor')
         doctor_client = self.login(doctor, mfa=True, client=Client())
         self.assertEqual(doctor_client.post(reverse('accept_hospital_invitation', args=[invitation.pk])).status_code, 302)
+        self.assertContains(doctor_client.get(reverse('hospital_home', args=[clinic.pk])), 'Manage sign-in authenticator')
+        self.assertTrue(Authenticator.objects.filter(user=doctor).exists())
         clinic.refresh_from_db()
         member = clinic.default_doctor
         redundant = HospitalInvitation.objects.create(hospital=clinic, email=another.email, role='owner')
@@ -217,6 +239,31 @@ class HospitalWorkspaceTests(TestCase):
         self.assertEqual(self.login(another, mfa=True, client=Client()).post(
             reverse('accept_hospital_invitation', args=[redundant.pk])).status_code, 302)
         self.assertEqual(clinic.memberships.filter(role='owner').count(), 2)
+
+    def test_clinic_drive_callback_rechecks_mfa_after_upgrade(self):
+        operator = self.user('clinic-drive-upgrade-platform', mfa=True)
+        PlatformAdministrator.objects.create(email=operator.email, google_subject='subject-clinic-drive-upgrade-platform')
+        doctor = self.user('clinic-drive-upgrade-doctor')
+        clinic = Hospital.objects.create(name='Synthetic Clinic', workspace_type=Hospital.Type.CLINIC)
+        invitation = HospitalInvitation.objects.create(hospital=clinic, email=doctor.email, role='owner')
+        client = self.login(doctor, client=Client())
+        self.assertEqual(client.post(reverse('accept_hospital_invitation', args=[invitation.pk])).status_code, 302)
+        callback = reverse('hospital_drive_callback')
+        with override_settings(HOSPITAL_DRIVE_CLIENT_ID='synthetic-client', HOSPITAL_DRIVE_CLIENT_SECRET='test-secret',
+                HOSPITAL_DRIVE_REDIRECT_URI='https://records.example.test' + callback,
+                HOSPITAL_DRIVE_KEYS=[Fernet.generate_key().decode()]):
+            start = client.post(reverse('begin_drive_connection', args=[clinic.pk]))
+            self.assertEqual(start.status_code, 302)
+            state = parse_qs(urlsplit(start.url).query)['state'][0]
+            platform = self.login(operator, mfa=True, client=Client())
+            self.assertEqual(platform.post(reverse('platform_hospital_access', args=[clinic.pk]), {
+                'action':'upgrade', 'confirm_upgrade':clinic.pk}).status_code, 302)
+            with patch('users.workspace_drive_views.verified_credentials') as verify:
+                self.assertEqual(client.get(callback, {'state':state, 'code':'test'}).status_code, 403)
+                verify.assert_not_called()
+            self.assertContains(client.get(reverse('hospital_settings', args=[clinic.pk])), 'Set up authenticator', status_code=403)
+            self.assertEqual(client.get(reverse('mfa_activate_totp')).status_code, 200)
+        self.assertFalse(clinic.drive_connections.exists())
 
     def test_signed_in_header_shows_the_role_for_the_current_hospital(self):
         clinician = self.user('multiple-workspace-roles')

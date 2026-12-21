@@ -5,7 +5,7 @@
   <h1>{{ hospital.name }}</h1>
   {% if from_platform and can_review_visits %}<p>Read-only clinical access</p>{% endif %}
   {% if manage_staff and not clinic_owner %}<a href="{% url 'index' %}">Back to home</a>{% endif %}
-  {% if clinic_owner and not clinical_ready %}<p class="notice">Connect Google Drive to activate your clinical tools.</p>{% elif clinic_owner and not can_capture %}<p class="notice">Sign in with your authenticator to use your clinical tools.</p>{% endif %}
+  {% if clinic_owner and not clinical_ready %}<p class="notice">Connect Google Drive to activate your clinical tools.</p>{% endif %}
   <div class="actions">
     {% if from_platform %}<a class="button secondary" href="{% url 'platform_hospitals' %}">Back to manage hospitals and clinics</a>
     <a class="button secondary" href="{% url 'platform_hospital_access' hospital.pk %}#administrators">{% if hospital.is_clinic %}Manage clinic doctor{% else %}Manage hospital administrators{% endif %}</a>{% endif %}
@@ -27,6 +27,7 @@
     <a class="button secondary" href="{% url 'hospital_settings' hospital.pk %}">{% if clinic_owner %}Clinic settings{% else %}Hospital settings{% endif %}</a>
     <a class="button secondary" href="{% url 'hospital_drive_settings' hospital.pk %}">Photo storage</a>
     {% endif %}
+    {% if clinic_authenticator_enrolled %}<a class="button secondary" href="{% url 'mfa_index' %}">Manage sign-in authenticator</a>{% endif %}
   </div>
 </section>
 {% if from_platform %}{% include 'workspaces/member_groups.html' %}{% endif %}

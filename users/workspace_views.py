@@ -22,9 +22,9 @@ from .models import (
 )
 from .workspace_access import (
     active_memberships, allowed_visits, can_manage_staff, can_review_hospital_visits, can_capture_visits, clinical_membership,
-    enable_ready_workspace, has_workspace_mfa, hospital_clinical_enabled, is_platform_admin,
+    enable_ready_workspace, has_workspace_mfa, hospital_clinical_enabled, is_platform_admin, meets_workspace_mfa,
     pending_platform_admin, platform_selected_hospital, recent_admin_google_signin, verified_google_accounts,
-    workspace_clinical_available, workspace_membership,
+    requires_workspace_mfa, workspace_clinical_available, workspace_membership,
 )
 from .workspace_forms import (
     CreateHospitalForm, EventForm, HospitalSettingsForm, InvitationForm, MembershipForm,
@@ -43,17 +43,20 @@ def audit(request, action, hospital=None, object_id='', *, details=None):
                               details=details or {})
 
 
-def mfa_required(request):
-    if not has_workspace_mfa(request):
+def mfa_required(request, *, member=None):
+    verified = meets_workspace_mfa(request, member) if member is not None else has_workspace_mfa(request)
+    if not verified:
         return render(request, 'workspaces/mfa_required.html',
                       {'authenticator_active': is_mfa_enabled(request.user),
                        'can_setup_authenticator': recent_admin_google_signin(request)}, status=403)
     return None
 
 
-def staff_member(request, hospital_id, *, owner_only=False):
+def staff_member(request, hospital_id, *, owner_only=False, check_mfa=False):
     member = workspace_membership(request, hospital_id)
     if not can_manage_staff(member) or (owner_only and member.role != ROLES.OWNER):
+        raise PermissionDenied
+    if check_mfa and not meets_workspace_mfa(request, member):
         raise PermissionDenied
     return member
 
@@ -190,7 +193,7 @@ def accept_hospital_invitation(request, invitation_id):
         initial = get_object_or_404(matching)
         hospital = get_object_or_404(Hospital.objects.select_for_update(), pk=initial.hospital_id, active=True)
         invite = get_object_or_404(matching.select_for_update(of=('self',)))
-        if invite.role in ADMIN_ROLES and (response := mfa_required(request)):
+        if requires_workspace_mfa(hospital, invite.role) and (response := mfa_required(request)):
             return response
         if hospital.is_clinic and (invite.role not in (ROLES.OWNER, ROLES.ASSISTANT) or
                 (invite.role == ROLES.OWNER and hospital.memberships.filter(role=ROLES.OWNER).exclude(user=request.user).exists())):
@@ -208,7 +211,7 @@ def accept_hospital_invitation(request, invitation_id):
             if not member.active or member.google_subject != subject:
                 return HttpResponse('Your existing membership must be restored by an authorized administrator.', status=409)
             if member.role in ADMIN_ROLES and invite.role == ROLES.DOCTOR:
-                if response := mfa_required(request):
+                if response := mfa_required(request, member=member):
                     return response
                 invite.revoked_at = timezone.now()
                 invite.save(update_fields=['revoked_at'])
@@ -414,13 +417,11 @@ def hospital_home(request, hospital_id, clinical_dashboard=False):
     clinical = hospital_clinical_enabled(hospital) if platform_hospital else workspace_clinical_available(member)
     doctor = member is not None and member.role == ROLES.DOCTOR
     manages_staff = not platform_hospital and member is not None and can_manage_staff(member)
-    clinic_owner = manages_staff and hospital.is_clinic
+    clinic_owner = manages_staff and hospital.is_clinic and member.role == ROLES.OWNER
     if clinical_dashboard and manages_staff:
         return redirect('index')
     can_review_visits = clinical and (bool(platform_hospital) or can_review_hospital_visits(member))
     can_capture = clinical and not platform_hospital and member is not None and can_capture_visits(member)
-    if clinic_owner and not has_workspace_mfa(request):
-        can_review_visits = can_capture = False
     if clinical_dashboard and not (can_review_visits or can_capture):
         raise Http404
     return render(request, 'workspaces/home.html', {'hospital': hospital, 'member': member,
@@ -431,6 +432,7 @@ def hospital_home(request, hospital_id, clinical_dashboard=False):
             email__in=verified_google_accounts(request)).exists(),
         'manage_staff': manages_staff,
         'clinic_owner': clinic_owner,
+        'clinic_authenticator_enrolled': clinic_owner and is_mfa_enabled(request.user),
         'clinical_ready': clinical,
         'can_review_visits': (clinic_owner or not manages_staff) and can_review_visits,
         'can_capture': (clinic_owner or not manages_staff) and can_capture})
@@ -458,8 +460,9 @@ def revoke_self_doctor_invitations(request, hospital):
 @login_required
 @require_http_methods(['GET', 'POST'])
 def hospital_settings(request, hospital_id):
-    hospital = staff_member(request, hospital_id, owner_only=True).hospital
-    if response := mfa_required(request):
+    owner = staff_member(request, hospital_id, owner_only=True)
+    hospital = owner.hospital
+    if response := mfa_required(request, member=owner):
         return response
     form = HospitalSettingsForm(request.POST or None, request.FILES or None, instance=hospital)
     title = 'Clinic settings' if hospital.is_clinic else 'Hospital settings'
@@ -470,7 +473,7 @@ def hospital_settings(request, hospital_id):
             fields.append('logo')
         with transaction.atomic():
             Hospital.objects.select_for_update().get(pk=hospital_id)
-            owner = staff_member(request, hospital_id, owner_only=True)
+            owner = staff_member(request, hospital_id, owner_only=True, check_mfa=True)
             if hospital.default_doctor_id and not hospital.memberships.filter(
                     pk=hospital.default_doctor_id, active=True, user__is_active=True, can_treat=True).exists():
                 form.add_error('default_doctor', 'Choose an active doctor in this hospital.')
@@ -487,12 +490,12 @@ def hospital_settings(request, hospital_id):
 @login_required
 @require_POST
 def set_self_default_doctor(request, hospital_id):
-    staff_member(request, hospital_id, owner_only=True)
-    if response := mfa_required(request):
+    member = staff_member(request, hospital_id, owner_only=True)
+    if response := mfa_required(request, member=member):
         return response
     with transaction.atomic():
         hospital = get_object_or_404(Hospital.objects.select_for_update(), pk=hospital_id, active=True)
-        member = staff_member(request, hospital_id, owner_only=True)
+        member = staff_member(request, hospital_id, owner_only=True, check_mfa=True)
         if not member.can_treat:
             member.can_treat = True
             member.save(update_fields=['can_treat'])
@@ -509,7 +512,7 @@ def set_self_default_doctor(request, hospital_id):
 @require_http_methods(['GET', 'POST'])
 def hospital_staff(request, hospital_id):
     member = staff_member(request, hospital_id)
-    if response := mfa_required(request):
+    if response := mfa_required(request, member=member):
         return response
     hospital = member.hospital
     if hospital.is_clinic:
@@ -523,7 +526,7 @@ def hospital_staff(request, hospital_id):
     if form.is_valid():
         with transaction.atomic():
             Hospital.objects.select_for_update().get(pk=hospital_id)
-            member = staff_member(request, hospital_id)
+            member = staff_member(request, hospital_id, check_mfa=True)
             email = form.cleaned_data['email'].strip().lower()
             different_role = hospital.invitations.filter(
                 Q(role__in=ADMIN_ROLES) | Q(expires_at__gt=timezone.now()),
@@ -554,12 +557,12 @@ def staff_list_route(role):
 @login_required
 @require_POST
 def revoke_hospital_invitation(request, hospital_id, invitation_id):
-    staff_member(request, hospital_id)
-    if response := mfa_required(request):
+    actor = staff_member(request, hospital_id)
+    if response := mfa_required(request, member=actor):
         return response
     with transaction.atomic():
         Hospital.objects.select_for_update().get(pk=hospital_id)
-        actor = staff_member(request, hospital_id)
+        actor = staff_member(request, hospital_id, check_mfa=True)
         invites = HospitalInvitation.pending().filter(hospital=actor.hospital)
         if actor.role != ROLES.OWNER:
             invites = invites.filter(role__in=(ROLES.DOCTOR, ROLES.ASSISTANT))
@@ -573,12 +576,12 @@ def revoke_hospital_invitation(request, hospital_id, invitation_id):
 @login_required
 @require_http_methods(['GET', 'POST'])
 def hospital_staff_edit(request, hospital_id, member_id):
-    staff_member(request, hospital_id)
-    if response := mfa_required(request):
+    actor = staff_member(request, hospital_id)
+    if response := mfa_required(request, member=actor):
         return response
     with transaction.atomic():
         hospital = Hospital.objects.select_for_update().defer('logo').get(pk=hospital_id)
-        owner = staff_member(request, hospital_id).role == ROLES.OWNER
+        owner = staff_member(request, hospital_id, check_mfa=True).role == ROLES.OWNER
         staff = hospital.memberships.all()
         if not owner:
             staff = staff.filter(role__in=(ROLES.DOCTOR, ROLES.ASSISTANT))
@@ -608,12 +611,12 @@ def hospital_staff_edit(request, hospital_id, member_id):
 @login_required
 @require_http_methods(['GET', 'POST'])
 def hospital_staff_delete(request, hospital_id, member_id):
-    staff_member(request, hospital_id)
-    if response := mfa_required(request):
+    actor = staff_member(request, hospital_id)
+    if response := mfa_required(request, member=actor):
         return response
     with transaction.atomic():
         hospital = Hospital.objects.select_for_update().defer('logo').get(pk=hospital_id)
-        staff_member(request, hospital_id)
+        staff_member(request, hospital_id, check_mfa=True)
         member = get_object_or_404(hospital.memberships.select_related('user'),
                                    pk=member_id, active=False, role__in=(ROLES.DOCTOR, ROLES.ASSISTANT))
         destination = staff_list_route(member.role)
@@ -637,20 +640,21 @@ def hospital_staff_delete(request, hospital_id, member_id):
 @login_required
 @require_GET
 def hospital_events(request, hospital_id):
-    hospital = staff_member(request, hospital_id).hospital
-    if response := mfa_required(request):
+    member = staff_member(request, hospital_id)
+    hospital = member.hospital
+    if response := mfa_required(request, member=member):
         return response
     return render(request, 'workspaces/events.html', {'hospital': hospital,
         'events': hospital.events.select_related('site').order_by('archived', 'name')})
 
 
 def save_hospital_event_form(request, hospital_id, title):
-    hospital = staff_member(request, hospital_id).hospital
-    if response := mfa_required(request):
+    member = staff_member(request, hospital_id)
+    if response := mfa_required(request, member=member):
         return response
     with transaction.atomic():
         Hospital.objects.select_for_update().get(pk=hospital_id)
-        hospital = staff_member(request, hospital_id).hospital
+        hospital = staff_member(request, hospital_id, check_mfa=True).hospital
         form = EventForm(request.POST or None, hospital=hospital)
         if form.is_valid():
             entry = form.save(commit=False)
@@ -670,12 +674,12 @@ def add_hospital_event(request, hospital_id):
 @login_required
 @require_http_methods(['GET', 'POST'])
 def edit_hospital_event(request, hospital_id, event_id):
-    hospital = staff_member(request, hospital_id).hospital
-    if response := mfa_required(request):
+    member = staff_member(request, hospital_id)
+    if response := mfa_required(request, member=member):
         return response
     with transaction.atomic():
         Hospital.objects.select_for_update().get(pk=hospital_id)
-        hospital = staff_member(request, hospital_id).hospital
+        hospital = staff_member(request, hospital_id, check_mfa=True).hospital
         event = get_object_or_404(hospital.events.select_for_update(), pk=event_id, archived=False)
         form = EventForm(request.POST or None, hospital=hospital, instance=event)
         if form.is_valid():
@@ -688,10 +692,12 @@ def edit_hospital_event(request, hospital_id, event_id):
 @login_required
 @require_POST
 def archive_hospital_event(request, hospital_id, event_id):
-    hospital = staff_member(request, hospital_id).hospital
-    if response := mfa_required(request):
+    member = staff_member(request, hospital_id)
+    if response := mfa_required(request, member=member):
         return response
     with transaction.atomic():
+        Hospital.objects.select_for_update().get(pk=hospital_id)
+        hospital = staff_member(request, hospital_id, check_mfa=True).hospital
         event = get_object_or_404(hospital.events.select_for_update(), pk=event_id, archived=False)
         event.archived = True
         event.save(update_fields=['archived'])

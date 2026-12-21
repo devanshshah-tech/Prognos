@@ -23,7 +23,7 @@ from requests import RequestException
 
 from .drive_storage import DriveStorageError
 from .models import Hospital, HospitalDriveAttempt, HospitalDriveConnection, Photo
-from .workspace_access import enable_ready_workspace, has_workspace_mfa, uses_original_anand_capture, verified_google_accounts
+from .workspace_access import enable_ready_workspace, uses_original_anand_capture, verified_google_accounts
 from .case_numbers import ANAND, TF
 from .workspace_drive import (
     DRIVE_ACTIVATION_SCOPE, configured, credential_cipher, encrypt_credentials, oauth_flow, verify_drive, verify_original_drive,
@@ -41,7 +41,7 @@ def session_hash(request):
 @require_GET
 def hospital_drive_settings(request, hospital_id):
     owner = staff_member(request, hospital_id, owner_only=True)
-    if response := mfa_required(request):
+    if response := mfa_required(request, member=owner):
         return response
     connection = owner.hospital.drive_connections.filter(kind=HospitalDriveConnection.Kind.WORKSPACE).defer('credential').first()
     original = owner.hospital.drive_connections.filter(kind=HospitalDriveConnection.Kind.ORIGINAL).defer('credential').first()
@@ -65,7 +65,7 @@ def hospital_drive_settings(request, hospital_id):
 @require_POST
 def begin_drive_connection(request, hospital_id):
     owner = staff_member(request, hospital_id, owner_only=True)
-    if response := mfa_required(request):
+    if response := mfa_required(request, member=owner):
         return response
     if not configured():
         raise Http404
@@ -102,13 +102,13 @@ def begin_drive_connection(request, hospital_id):
 
 
 def consume_attempt(request, state):
-    if not 32 <= len(state) <= 64 or not has_workspace_mfa(request):
+    if not 32 <= len(state) <= 64:
         raise PermissionDenied
     with transaction.atomic():
         attempt = get_object_or_404(HospitalDriveAttempt.objects.select_for_update(),
             state_hash=sha256(state.encode()).hexdigest(), actor=request.user, session_hash=session_hash(request),
             expires_at__gt=timezone.now(), consumed_at__isnull=True)
-        owner = staff_member(request, attempt.hospital_id, owner_only=True)
+        owner = staff_member(request, attempt.hospital_id, owner_only=True, check_mfa=True)
         if verified_google_accounts(request).get(attempt.expected_email) != attempt.expected_subject:
             raise PermissionDenied
         attempt.consumed_at = timezone.now()
@@ -138,9 +138,7 @@ def verified_credentials(attempt, state, code):
 def activate_drive(request, attempt, credentials):
     with transaction.atomic():
         hospital = get_object_or_404(Hospital.objects.select_for_update(), pk=attempt.hospital_id, active=True)
-        staff_member(request, hospital.pk, owner_only=True)
-        if not has_workspace_mfa(request):
-            raise PermissionDenied
+        staff_member(request, hospital.pk, owner_only=True, check_mfa=True)
         # Serialize the same verified Google identity across both storage kinds.
         get_object_or_404(SocialAccount.objects.select_for_update(), provider='google',
                           uid=attempt.expected_subject, user=request.user)

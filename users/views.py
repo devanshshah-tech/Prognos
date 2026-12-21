@@ -25,7 +25,7 @@ from .models import Patient, Photo, AuditEvent, Visit, Hospital, HospitalDriveCo
 from .services import compress_photos, open_photo, photo_thumbnail, save_submission
 from .workspace_access import (
     active_memberships, allowed_visits, can_manage_staff, can_review_hospital_visits, can_capture_visits, can_review_organization, clinical_membership,
-    has_workspace_mfa, hospital_clinical_enabled, platform_selected_hospital, platform_status,
+    meets_workspace_mfa, hospital_clinical_enabled, platform_selected_hospital, platform_status,
     uses_original_anand_capture, workspace_clinical_available, workspace_display_role,
 )
 from .workspace_forms import AnandCaptureForm, HospitalCaptureForm
@@ -92,10 +92,10 @@ def index(request):
             if workspace_role:
                 memberships = list(active_memberships(request).select_related('hospital').defer('hospital__logo')
                                    .order_by('hospital__name'))
-                mfa = has_workspace_mfa(request)
                 for member in memberships:
                     if not can_manage_staff(member):
                         continue
+                    mfa = meets_workspace_mfa(request, member)
                     workspace = member.hospital
                     original = uses_original_anand_capture(workspace)
                     legacy_access = workspace.legacy_capture_location == ANAND and can_manage_legacy_access(request.user)
