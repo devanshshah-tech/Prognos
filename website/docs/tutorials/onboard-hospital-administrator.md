@@ -51,7 +51,7 @@ Add the peripheral OPDs or camp sites your hospital uses. Treatment sites can be
 ## 6. Invite your team
 
 - Use **Manage staff** to invite additional doctors and check that accepted doctors are enabled to treat patients.
-- Use **Manage access** to invite assistants. Paste a column of Google email addresses from a spreadsheet, choose the batch, enter the reason, and submit the invitations. Check the list for accepted and pending invitations and applicable expiry dates.
+- Use **Manage Assistants** to invite assistants. Paste a column of Google email addresses from a spreadsheet, choose the batch, enter the reason, and submit the invitations. Check the list for accepted and pending invitations and applicable expiry dates.
 
 Help each person use the exact Google account invited for their role. See [Manage staff and assistant access](../how-to/manage-staff.md) for managing eligibility and expiry.
 
@@ -66,7 +66,6 @@ Check the available actions:
 | **New patient visit** | Document a visit when your membership is enabled to treat patients. |
 | **My visits** | Review your assigned and shared visits when you are the default treating doctor. |
 | **Organization Records** | Expand this section to browse the hospital's visits or search and compare by case number, treating doctor or treatment site. |
-| **Manage access** | Invite assistants or adjust their submission access. |
 
 If the clinical tools show **awaiting activation**, check the Drive connection and default treating doctor. If the app requests authenticator verification, sign in again using your current code. A doctor invitation for your own administrator account is unnecessary; selecting yourself as default uses your existing role.
 

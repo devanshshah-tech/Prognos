@@ -20,7 +20,7 @@
     {% endif %}
     {% if manage_staff %}
     {% if not clinic_owner %}<a class="button" href="{% url 'hospital_staff' hospital.pk %}">Manage staff</a>{% endif %}
-    <a class="button secondary" href="{% url 'hospital_assistant_access' hospital.pk %}{% if hospital.legacy_capture_location == 'AnandHospital' and user.is_staff and perms.users.change_assistantaccess %}?scope=legacy{% endif %}">{% if clinic_owner %}Manage assistants{% else %}Manage access{% endif %}</a>
+    <a class="button secondary" href="{% url 'hospital_assistant_access' hospital.pk %}{% if hospital.legacy_capture_location == 'AnandHospital' and user.is_staff and perms.users.change_assistantaccess %}?scope=legacy{% endif %}">Manage Assistants</a>
     <a class="button secondary" href="{% url 'hospital_events' hospital.pk %}">Treatment sites</a>
     {% endif %}
     {% if manage_staff and member.role == 'owner' %}

@@ -131,7 +131,7 @@ class HospitalWorkspaceTests(TestCase):
         clinic.refresh_from_db()
         self.assertTrue(clinic.clinical_enabled)
         page = owner_client.get(home)
-        for button in ('New patient visit', 'Recent visits', 'Find records and compare photos', 'Manage assistants', 'Clinic settings'):
+        for button in ('New patient visit', 'Recent visits', 'Find records and compare photos', 'Manage Assistants', 'Clinic settings'):
             self.assertContains(page, button)
         self.assertNotContains(page, 'Manage staff')
         self.assertNotContains(page, 'Organization Records')
@@ -436,7 +436,8 @@ class HospitalWorkspaceTests(TestCase):
         self.login(self.owner, mfa=True)
         staff = reverse('hospital_staff', args=[self.anand.pk])
         access = reverse('hospital_assistant_access', args=[self.anand.pk])
-        self.assertContains(self.client.get(reverse('index')), f'href="{access}">Manage access')
+        self.assertNotContains(self.client.get(reverse('index')), f'href="{access}"')
+        self.assertContains(self.client.get(reverse('hospital_home', args=[self.anand.pk])), f'href="{access}">Manage Assistants')
         response = self.client.get(staff)
         self.assertContains(response, 'Invite doctor')
         self.assertNotContains(response, 'name="role"')
@@ -533,8 +534,8 @@ class HospitalWorkspaceTests(TestCase):
                                                    batch='2025-2026')
         self.login(self.owner, mfa=True)
         access = reverse('hospital_assistant_access', args=[self.anand.pk]) + '?scope=legacy'
-        self.assertContains(self.client.get(reverse('index')), f'href="{access}"')
-        self.assertContains(self.client.get(reverse('hospital_home', args=[self.anand.pk])), f'href="{access}"')
+        self.assertNotContains(self.client.get(reverse('index')), f'href="{access}"')
+        self.assertContains(self.client.get(reverse('hospital_home', args=[self.anand.pk])), f'href="{access}">Manage Assistants')
         self.assertRedirects(self.client.get(reverse('legacy_assistant_access')), access)
         page = self.client.get(access)
         self.assertContains(page, 'Workspace assistants')
@@ -576,6 +577,25 @@ class HospitalWorkspaceTests(TestCase):
         self.assertEqual(self.client.get(reverse('legacy_assistant_access')).status_code, 403)
         self.assertEqual(self.client.get(edit).status_code, 403)
 
+    def test_homepage_omits_workspace_assistant_shortcuts_and_retains_independent_legacy_access(self):
+        self.member(self.other, self.owner, 'owner')
+        self.login(self.owner, mfa=True)
+        homepage = self.client.get(reverse('index'))
+        for hospital in (self.anand, self.other):
+            access = reverse('hospital_assistant_access', args=[hospital.pk])
+            self.assertNotContains(homepage, f'href="{access}"')
+            self.assertContains(self.client.get(reverse('hospital_home', args=[hospital.pk])),
+                                f'href="{access}">Manage Assistants')
+        self.assertNotContains(homepage, 'Manage Assistants')
+        legacy_user = self.user('original-access-only')
+        legacy_user.is_staff = True
+        legacy_user.save(update_fields=['is_staff'])
+        legacy_user.user_permissions.add(Permission.objects.get(codename='change_assistantaccess'))
+        self.login(legacy_user)
+        legacy_access = reverse('legacy_assistant_access')
+        self.assertContains(self.client.get(reverse('index')), f'href="{legacy_access}">Manage Assistants')
+        self.assertEqual(self.client.get(legacy_access).status_code, 200)
+
     def test_invitation_can_only_be_accepted_once_by_invited_identity(self):
         invited = self.user('invited')
         self.login(self.owner, mfa=True)
@@ -607,7 +627,7 @@ class HospitalWorkspaceTests(TestCase):
         self.assertContains(dashboard, '<span class="role-badge">Doctor</span>')
         for action in ('New patient visit', 'Recent visits', 'Find records and compare photos'):
             self.assertContains(dashboard, action)
-        for administrative_action in ('Manage staff', 'Manage access', 'Hospital workspaces'):
+        for administrative_action in ('Manage staff', 'Manage Assistants', 'Hospital workspaces'):
             self.assertNotContains(dashboard, administrative_action)
         with override_settings(HOSPITAL_WORKSPACES_ENABLED=False):
             unavailable = self.client.get(home)
@@ -1110,7 +1130,7 @@ class HospitalWorkspaceTests(TestCase):
             dashboard = self.client.get(reverse('index'))
             self.assertContains(dashboard, 'Manage hospitals')
             for text in ('Hospital_Logo.jpg', 'New patient visit', 'Recent visits',
-                         'Find records and compare photos', 'Manage access'):
+                         'Find records and compare photos', 'Manage Assistants'):
                 self.assertNotContains(dashboard, text)
             self.assertEqual(self.client.get(visit).status_code, 404)
         self.assertContains(self.client.get(reverse('platform_hospitals')), home)

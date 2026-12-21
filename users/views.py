@@ -78,7 +78,6 @@ def index(request):
     workspace_role = None
     hospital = None
     doctor_only = False
-    manage_access_url = None
     legacy_access_url = None
     admin_workspaces = []
     if request.user.is_authenticated:
@@ -99,10 +98,8 @@ def index(request):
                     workspace = member.hospital
                     original = uses_original_anand_capture(workspace)
                     legacy_access = workspace.legacy_capture_location == ANAND and can_manage_legacy_access(request.user)
-                    access_url = reverse('hospital_assistant_access', args=[workspace.pk])
                     admin_workspaces.append({
                         'hospital': workspace,
-                        'access_url': f'{access_url}?scope=legacy' if legacy_access else access_url,
                         'legacy_access': legacy_access,
                         'available': workspace_clinical_available(member) and mfa,
                         'clinical_enabled': workspace_clinical_available(member),
@@ -125,14 +122,12 @@ def index(request):
                     if hospital.is_clinic and member.role in (HospitalMembership.Role.OWNER, HospitalMembership.Role.ASSISTANT) and not (
                             submit or review or can_manage_legacy_access(request.user)):
                         return redirect('hospital_home', hospital_id=hospital.pk)
-            if len(admin_workspaces) == 1:
-                manage_access_url = admin_workspaces[0]['access_url']
             if can_manage_legacy_access(request.user) and not doctor_only and not any(
                     workspace['legacy_access'] for workspace in admin_workspaces):
                 legacy_access_url = reverse('legacy_assistant_access')
     return render(request, 'index.html', {'can_submit': submit, 'can_review': review, 'platform_status': platform,
         'workspace_role': workspace_role, 'hospital': hospital, 'doctor_only': doctor_only,
-        'manage_access_url': manage_access_url, 'legacy_access_url': legacy_access_url,
+        'legacy_access_url': legacy_access_url,
         'admin_workspaces': admin_workspaces,
         'separate_original_records': any(workspace['organization'] for workspace in admin_workspaces),
         'separate_original_capture': any(workspace['can_capture'] for workspace in admin_workspaces),

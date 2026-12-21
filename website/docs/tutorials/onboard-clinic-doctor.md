@@ -25,7 +25,7 @@ Open **Clinic settings** to check the name, time zone and optional logo. The def
 
 ## 4. Invite assistants if needed
 
-Open **Manage assistants**, enter the Google email addresses and a reason, then select **Invite assistants**. Each assistant signs in using their invited account and accepts the invitation. Their capture access lasts 365 days by default and can be edited or revoked from the same screen.
+Open **Manage Assistants**, enter the Google email addresses and a reason, then select **Invite assistants**. Each assistant signs in using their invited account and accepts the invitation. Their capture access lasts 365 days by default and can be edited or revoked from the same screen.
 
 ## 5. Begin recording visits
 

@@ -10,7 +10,7 @@ Use your hospital administrator account. If you treat patients, choose **Set mys
 
 ## Manage assistant access
 
-Open **Manage access** from the main homepage or the hospital workspace. Paste an Excel email column (or a list of email addresses), select the batch, and enter the reason for the invitation. Workspace invitations expire after seven days. An assistant receives 365 days of submission access on accepting the invitation. Existing memberships and pending invitations retain their access dates. To reissue an expired or revoked invitation, select the reissue option when submitting the roster.
+Open your hospital workspace and select **Manage Assistants**. Paste an Excel email column (or a list of email addresses), select the batch, and enter the reason for the invitation. Workspace invitations expire after seven days. An assistant receives 365 days of submission access on accepting the invitation. Existing memberships and pending invitations retain their access dates. To reissue an expired or revoked invitation, select the reissue option when submitting the roster.
 
 Filter by batch, select assistants or pending invitations, and enter a reason to revoke the selected access. Use **Manage** beside an individual assistant to change their batch, access status or expiry. Administrators with existing original capture grant permissions may also see **Original capture grants**, which manages those access grants through the same screen. If an assistant has both access types, revoke both grants when removing all submission access.
 

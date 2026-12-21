@@ -32,12 +32,11 @@
       {% if not platform_status %}
         {% if can_submit %}<a class="button" href="{% url 'submit_patient_details' %}">New patient visit{% if separate_original_capture %} &middot; Original records{% endif %}</a>{% endif %}
         {% if can_review and not admin_workspaces %}<a class="button secondary" href="{% url 'recent_visits' %}">Recent visits</a><a class="button" href="{% url 'doctor_search' %}">Find records and compare photos</a>{% endif %}
-        {% if manage_access_url %}<a class="button secondary" href="{{ manage_access_url }}">Manage access</a>{% endif %}
-        {% if legacy_access_url %}<a class="button secondary" href="{{ legacy_access_url }}">Manage access{% if manage_access_url or admin_workspaces %} &middot; Original records{% endif %}</a>{% endif %}
+        {% if legacy_access_url %}<a class="button secondary" href="{{ legacy_access_url }}">{% if admin_workspaces %}Original assistant grants{% else %}Manage Assistants{% endif %}</a>{% endif %}
       {% endif %}
     </div>
     {% for workspace in admin_workspaces %}
-      {% if admin_workspaces|length > 1 %}<h2>{{ workspace.hospital.name }}</h2><a class="button secondary" href="{{ workspace.access_url }}">Manage access</a>{% endif %}
+      {% if admin_workspaces|length > 1 %}<h2>{{ workspace.hospital.name }}</h2>{% endif %}
       {% if workspace.can_set_default %}
         <form method="post" action="{% url 'set_self_default_doctor' workspace.hospital.pk %}" class="actions">
           {% csrf_token %}<button class="secondary">Set myself as default treating doctor</button>
