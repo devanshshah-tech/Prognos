@@ -6,7 +6,7 @@ description: Learn how to set up a hospital workspace, document visits, and revi
 
 # PROGNOS documentation
 
-PROGNOS helps hospital teams document visits with patient consent and review clinical photographs during follow-ups. [Open PROGNOS](https://prognos.bulkhead.cc/) to sign in with your invited Google account.
+PROGNOS helps hospital teams document visits with patient consent and review clinical photographs during follow-ups. [Open PROGNOS](https://prognos.sureshots.in/) to sign in with your invited Google account.
 
 ## Get started
 

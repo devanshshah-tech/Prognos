@@ -2,6 +2,8 @@
 
 ## Scope and decisions
 
+The primary production domain is `prognos.sureshots.in`. The earlier `records.bulkhead.cc` and `prognos.bulkhead.cc` addresses remain in the explicit host and CSRF allowlists during the transition. Public documentation links and the workspace Drive OAuth callback use the primary address. Existing Drive credentials and clinical records are preserved.
+
 Replace Gmail as the record store with PostgreSQL records and private, compressed photographs. The selected database is now Neon in Singapore; web hosting is being evaluated on Render and the intended domain is records.bulkhead.cc. Private filesystem storage works locally, with an optional S3-compatible backend for a future private Cloudflare R2 bucket. Email is optional account infrastructure, never the clinical archive. The provisional quota is 50 MiB of compressed images per patient across all visits, rather than 50 MB of duplicated sent/received mail. Confirm this quota and retention policy with the clinic before production.
 
 Patients are linked by a clinic-issued ID. Submissions retain the existing OPD, diagnosis, and assistant fields, timestamp, uploader identity, and explicit consent. Do not infer identity from a patient name. Assistants cannot browse records. Authorized doctors/admins search by patient ID and choose dated photographs for side-by-side comparison.

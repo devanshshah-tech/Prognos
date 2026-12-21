@@ -9,7 +9,7 @@ Use this tutorial after you receive an invitation to become a hospital administr
 
 ## 1. Accept the hospital invitation
 
-1. Open [PROGNOS](https://prognos.bulkhead.cc/) and select **Sign in with Google**. Choose the Google account invited for your hospital administrator role.
+1. Open [PROGNOS](https://prognos.sureshots.in/) and select **Sign in with Google**. Choose the Google account invited for your hospital administrator role.
 2. Open **Hospital and clinic workspaces**. Under **Invitations**, confirm the hospital name and select **Accept invitation**.
 3. If the app requests two-factor authentication, follow [Set up two-factor authentication](../how-to/set-up-an-authenticator.md). Keep the recovery codes somewhere secure. After you sign in with your authenticator, return to the invitation and accept it.
 4. Check that the signed-in role is **Hospital administrator** and that the hospital name is correct.

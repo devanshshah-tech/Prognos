@@ -10,6 +10,8 @@ PROGNOS versions mark verified application deployments. Dates below are in India
 
 Historical releases preserve the original deployed code. Use the latest release for current dependency updates.
 
+**21 December 2026 — Domain update.** PROGNOS is now available at [prognos.sureshots.in](https://prognos.sureshots.in/). This hosting change retains the v0.8.3 application release and existing workspace records.
+
 ## [v0.8.3](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.8.3) - 21 December 2026
 
 - Administrators with a single active workspace and no pending invitations open that workspace directly from the homepage workspace button. Administrators with multiple memberships or pending invitations continue to see the workspace directory.

@@ -24,7 +24,7 @@ const config = {
       title: 'PROGNOS Docs',
       items: [
         { to: '/changelog/', label: 'Changelog', position: 'left' },
-        { href: 'https://prognos.bulkhead.cc/', label: 'Open PROGNOS', position: 'right' },
+        { href: 'https://prognos.sureshots.in/', label: 'Open PROGNOS', position: 'right' },
         { href: 'https://github.com/devanshshah-tech/Prognos', label: 'GitHub', position: 'right' },
       ],
     },

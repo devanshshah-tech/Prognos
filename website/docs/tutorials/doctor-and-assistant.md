@@ -11,7 +11,7 @@ If you are joining a clinic as an assistant, your clinic doctor manages your acc
 
 ## 1. Sign in and accept your invitation
 
-1. Open [PROGNOS](https://prognos.bulkhead.cc/) and select **Sign in with Google**.
+1. Open [PROGNOS](https://prognos.sureshots.in/) and select **Sign in with Google**.
 2. Choose the exact invited account. Open **Hospital and clinic workspaces** if the invitation page does not open automatically.
 3. Under **Invitations**, check the hospital name and displayed role. Select **Accept invitation**.
 4. Open your hospital from the workspace list if necessary. Check its name and the role in the signed-in header.

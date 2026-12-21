@@ -2,7 +2,7 @@
 
 Ask your hospital administrator which Google address they invited. Have that account available in your browser. By the end, you will have opened your hospital workspace and confirmed your role.
 
-1. Open [PROGNOS](https://prognos.bulkhead.cc/) and choose **Sign in with Google**. Select the account your administrator invited.
+1. Open [PROGNOS](https://prognos.sureshots.in/) and choose **Sign in with Google**. Select the account your administrator invited.
 2. Open **Hospital and clinic workspaces** if the invitations page did not open automatically.
 3. Find your hospital under **Invitations** and select **Accept invitation**.
 4. Open the hospital if the app shows a workspace list. Check the hospital name and your role in the signed-in header.

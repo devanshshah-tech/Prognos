@@ -82,6 +82,8 @@ Deployment is manual until server identity and secure access are configured. Nev
 
 ## Versioned releases and changelog
 
+The primary production URL is `https://prognos.sureshots.in/`. During the domain transition, the service retains the previous `records.bulkhead.cc` and `prognos.bulkhead.cc` hosts in the explicit Django host and CSRF allowlists. Google sign-in uses `https://prognos.sureshots.in/accounts/google/login/callback/` on the sign-in OAuth client. Workspace Drive authorization uses `https://prognos.sureshots.in/workspaces/drive/callback/` on the storage OAuth client. Initiate Drive connections and reconnections from the primary domain so the callback uses the same browser session. Existing storage credentials and photograph references are retained.
+
 Assign semantic versions to successful application deployments. Use a minor version for new workflows and a patch version for fixes or refinements in the current v0.x series. Historical release entries use the original verified deployment date in IST. Never move or reuse a published version tag.
 
 1. Confirm the exact application commit passed CI and the manual deployment is live.

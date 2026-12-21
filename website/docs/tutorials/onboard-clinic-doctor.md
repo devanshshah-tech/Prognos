@@ -9,7 +9,7 @@ Use this tutorial if you have been invited as the doctor of a new clinic. You ca
 
 ## 1. Accept the invitation
 
-1. Open [PROGNOS](https://prognos.bulkhead.cc/) and sign in using the invited Google account.
+1. Open [PROGNOS](https://prognos.sureshots.in/) and sign in using the invited Google account.
 2. Open **Hospital and clinic workspaces** and select **Accept invitation** for your clinic.
 3. Confirm that the clinic name and **Clinic doctor** role are correct.
 
