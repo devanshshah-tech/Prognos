@@ -10,6 +10,10 @@ PROGNOS versions mark verified application deployments. Dates below are in India
 
 Historical releases preserve the original deployed code. Use the latest release for current dependency updates.
 
+## [v0.8.2](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.8.2) - 21 December 2026
+
+- Assistant management is available through **Manage Assistants** in the hospital workspace. Duplicate hospital administrator homepage shortcuts have been removed.
+
 ## [v0.8.1](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.8.1) - 21 December 2026
 
 - Clinic doctors can accept invitations, use clinical tools, manage assistants and treatment sites, and authorize Google Drive with their verified Google sign-in without mandatory application MFA. Hospital and platform administrator authenticator requirements continue to apply.
