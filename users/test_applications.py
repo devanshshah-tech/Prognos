@@ -15,6 +15,8 @@ from .models import ApplicationPayment, Hospital, HospitalInvitation, PlatformAd
 
 @override_settings(WORKSPACE_APPLICATIONS_ENABLED=True,
     APPLICATION_EMAIL_API_KEY='synthetic-key', APPLICATION_EMAIL_FROM='PROGNOS <test@example.test>',
+    STORAGES={'default': {'BACKEND': 'users.storage.PrivateFileStorage'},
+              'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}},
     SOCIALACCOUNT_PROVIDERS={'google': {'APP': {'client_id': 'synthetic-client', 'secret': 'synthetic-secret', 'key': ''},
                                        'SCOPE': ['profile', 'email']}})
 class ApplicationTests(TestCase):
