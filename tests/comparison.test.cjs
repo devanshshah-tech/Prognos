@@ -42,6 +42,41 @@ function figure() {
   };
 }
 
+test('one photo per visit, two total, with deselection and restored selections', () => {
+  const first = element({checked: true});
+  const retake = element({checked: false});
+  const previous = element({checked: false});
+  const older = element({checked: false});
+  const submit = element();
+  const form = element({
+    querySelector: () => submit,
+    querySelectorAll: () => [[first, retake], [previous], [older]].map(photos => ({
+      querySelectorAll: () => photos,
+    })),
+  });
+  const window = element();
+  vm.runInNewContext(source, {window, document: {
+    querySelector: selector => selector === '[data-comparison-selection]' ? form : null,
+    querySelectorAll: () => [],
+  }});
+  assert.equal(retake.disabled, true);
+  assert.equal(previous.disabled, false);
+  assert.equal(submit.disabled, true);
+  previous.checked = true;
+  form.emit('change');
+  assert.equal(older.disabled, true);
+  assert.equal(submit.disabled, false);
+  first.checked = false;
+  form.emit('change');
+  assert.equal(retake.disabled, false);
+  assert.equal(older.disabled, false);
+  assert.equal(submit.disabled, true);
+  older.checked = true;
+  window.emit('pageshow');
+  assert.equal(first.disabled, true);
+  assert.equal(submit.disabled, false);
+});
+
 test('each compared photo has independent zoom and rotation', () => {
   const first = figure(), second = figure();
   vm.runInNewContext(source, {document: {
@@ -71,7 +106,8 @@ test('older thumbnails start loading only when the panel opens', () => {
     querySelectorAll: () => image.dataset.thumbnail ? [image] : [],
   });
   vm.runInNewContext(source, {document: {
-    querySelector: () => history, querySelectorAll: () => [],
+    querySelector: selector => selector === '.comparison-history' ? history : null,
+    querySelectorAll: () => [],
   }});
   assert.equal(image.src, undefined);
   history.open = true;

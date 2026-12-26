@@ -1,3 +1,23 @@
+const selection = document.querySelector('[data-comparison-selection]');
+if (selection) {
+    const visits = Array.from(selection.querySelectorAll('.comparison-visit'), visit =>
+        Array.from(visit.querySelectorAll('input[name="photos"]')));
+    const submit = selection.querySelector('button[type="submit"]');
+    const updateSelection = () => {
+        const count = visits.flat().filter(photo => photo.checked).length;
+        for (const photos of visits) {
+            const occupied = photos.some(photo => photo.checked);
+            for (const photo of photos) {
+                photo.disabled = !photo.checked && (occupied || count >= 2);
+            }
+        }
+        submit.disabled = count !== 2;
+    };
+    selection.addEventListener('change', updateSelection);
+    window.addEventListener('pageshow', updateSelection);
+    updateSelection();
+}
+
 const historyPanel = document.querySelector('.comparison-history');
 if (historyPanel) {
     const loadHistory = () => {

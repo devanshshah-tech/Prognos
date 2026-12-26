@@ -36,9 +36,9 @@
 {% if patient %}
 <section class="card">
   <h2>Patient {{ patient.patient_id }} &middot; {% if show_locations %}{{ patient.get_location_display }}{% else %}{{ hospital.name }}{% endif %}</h2>
-  <p>Choose two photographs to compare. Dates are displayed in {{ hospital.time_zone|default:"India time" }}.</p>
+  <p>Choose one photograph from each of two different visits. Dates are displayed in {{ hospital.time_zone|default:"India time" }}.</p>
   {% if comparison_error %}<p role="alert" class="errorlist">{{ comparison_error }}</p>{% endif %}
-  <form method="post" action="#comparison-results">{% csrf_token %}<input type="hidden" name="patient_id" value="{{ patient.patient_id }}">{% if show_locations %}<input type="hidden" name="location" value="{{ patient.location }}">{% endif %}
+  <form method="post" action="#comparison-results" data-comparison-selection>{% csrf_token %}<input type="hidden" name="patient_id" value="{{ patient.patient_id }}">{% if show_locations %}<input type="hidden" name="location" value="{{ patient.location }}">{% endif %}
     {% if organization %}<input type="hidden" name="doctor" value="{{ lookup_form.doctor.value|default_if_none:'' }}">{% endif %}
     {% include 'comparison_return_fields.html' %}
     {% if return_search_form %}
@@ -56,7 +56,7 @@
       {% endfor %}
     </details>
     {% endif %}
-    <button>Compare selected photographs</button>
+    <button type="submit">Compare selected photographs</button>
   </form>
 </section>
 {% endif %}
@@ -67,7 +67,7 @@
         <img src="{% clinical_url 'private_photo' hospital photo.pk %}" alt="Selected clinical photograph">
       </div>
     </div>
-    <figcaption>{{ photo.visit.created_at|date:'d M Y, H:i' }} &middot; {{ photo.visit.details.diagnosis }}</figcaption>
+    <figcaption><strong>{% if forloop.first %}Before{% else %}After{% endif %}</strong> &middot; {{ photo.visit.created_at|date:'d M Y, H:i' }} &middot; {{ photo.visit.details.diagnosis }}</figcaption>
     <div class="comparison-controls" role="group" aria-label="Adjust photograph {{ forloop.counter }}" hidden>
       <button class="secondary" type="button" data-rotation="-90">Rotate left</button>
       <button class="secondary" type="button" data-rotation="90">Rotate right</button>

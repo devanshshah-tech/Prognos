@@ -453,7 +453,6 @@ class ClinicalWorkflowTests(TestCase):
 
     def test_recent_visits_inclusive_range_pagination_and_return_link(self):
         first = self.create_visit()
-        second_photo = Photo.objects.create(visit=first, image='synthetic/retake.jpg', size_bytes=1)
         stamp = datetime(2026, 10, 20, 12, tzinfo=datetime_timezone.utc)
         Visit.objects.filter(pk=first.pk).update(created_at=stamp)
         Visit.objects.bulk_create([Visit(patient=first.patient, submitted_by=self.assistant,
@@ -483,8 +482,10 @@ class ClinicalWorkflowTests(TestCase):
         self.assertContains(comparison, 'Back to single visit')
         self.assertContains(comparison, 'name="page" value="2"', count=2)
         self.assertContains(comparison, f'name="return_visit" value="{first.pk}"', count=2)
+        previous = self.create_visit()
+        Visit.objects.filter(pk=previous.pk).update(created_at=stamp - timedelta(days=1))
         comparison = self.client.post(compare_url, {
-            **comparison_data, 'photos': [first.photos.exclude(pk=second_photo.pk).get().pk, second_photo.pk]})
+            **comparison_data, 'photos': [first.photos.get().pk, previous.photos.get().pk]})
         self.assertEqual(len(comparison.context['selected']), 2)
         back_to_recent = comparison.context['return_recent_url']
         self.assertEqual(back_to_recent, detail.context['recent_url'])
@@ -518,6 +519,7 @@ class ClinicalWorkflowTests(TestCase):
     def test_doctor_search_and_comparison(self):
         first = self.create_visit()
         second = self.create_visit()
+        Visit.objects.filter(pk=first.pk).update(created_at=second.created_at - timedelta(days=1))
         other = self.create_visit(patient_id='000002')
         self.client.force_login(self.doctor)
         response = self.client.post(reverse('doctor_search'), {'opd_number': 'OPD-1', 'diagnosis': 'injury'})
@@ -536,7 +538,7 @@ class ClinicalWorkflowTests(TestCase):
         response = self.client.post(reverse('comparison'), {'patient_id': '000001',
             'photos': [str(first.photos.get().pk), str(second.photos.get().pk)]})
         self.assertEqual(len(response.context['selected']), 2)
-        self.assertContains(response, 'class="comparison-visit"', count=1)
+        self.assertContains(response, 'class="comparison-visit"', count=2)
         self.assertContains(response, 'Rotate left', count=2)
         self.assertContains(response, 'Rotate right', count=2)
         self.assertContains(response, 'Zoom in', count=2)
@@ -551,6 +553,7 @@ class ClinicalWorkflowTests(TestCase):
 
     def test_comparison_can_restore_the_original_search_after_selecting_photos(self):
         first, second = self.create_visit(), self.create_visit()
+        Visit.objects.filter(pk=first.pk).update(created_at=second.created_at - timedelta(days=1))
         self.client.force_login(self.doctor)
         filters = {'patient_id': '1', 'location': '', 'name_of_patient': 'Synthetic',
                    'opd_number': 'OPD-1', 'case_year': '2026', 'diagnosis': 'injury', 'doctor': '', 'treatment_site': 'central'}
@@ -652,6 +655,11 @@ class ClinicalWorkflowTests(TestCase):
         self.assertEqual(historical.visit_number, 2)
         response = self.client.post(reverse('comparison'), {'patient_id': first.patient.patient_id})
         self.assertContains(response, 'class="comparison-visit"', count=2)
+        for other in (retake, historical):
+            response = self.client.post(reverse('comparison'), {
+                'patient_id': first.patient.patient_id, 'photos': [first.photos.get().pk, other.photos.get().pk]})
+            self.assertEqual(response.context['selected'], [])
+            self.assertContains(response, 'role="alert"')
 
     def test_comparison_defers_older_thumbnails_but_can_select_them(self):
         visits = [self.create_visit() for _ in range(3)]
@@ -671,8 +679,13 @@ class ClinicalWorkflowTests(TestCase):
         self.assertContains(response, f'data-thumbnail="{oldest_thumbnail}"')
         for photo in photos:
             self.assertNotContains(response, reverse('private_photo', args=[photo.pk]) + '"')
-        response = self.client.post(url, {**data, 'photos': [photos[0].pk, photos[2].pk]})
-        self.assertEqual(response.context['selected'], [photos[2], photos[0]])
+        for pair in ([photos[0].pk, photos[2].pk], [photos[2].pk, photos[0].pk]):
+            response = self.client.post(url, {**data, 'photos': pair})
+            self.assertEqual(response.context['selected'], [photos[0], photos[2]])
+            self.assertContains(response, 'name="photos"', count=3)
+            self.assertNotContains(response, ' checked')
+            self.assertContains(response, '<strong>Before</strong>')
+            self.assertContains(response, '<strong>After</strong>')
 
     def test_fetch_success_message_survives_navigation_and_failures_preserve_form_errors(self):
         data = submission()

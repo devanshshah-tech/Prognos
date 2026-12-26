@@ -508,10 +508,18 @@ def comparison(request, hospital_id=None, personal=False):
                 if len(ids) != 2 or len(set(ids)) != 2:
                     comparison_error = 'Select exactly two different photographs to compare.'
                 else:
-                    selected = list(photos.filter(pk__in=ids))
+                    selected = list(photos.filter(pk__in=ids).order_by('visit__created_at', 'visit_id'))
                     if len(selected) != 2:
                         selected = []
                         comparison_error = 'Both photographs must belong to this patient.'
+                    else:
+                        before, after = selected
+                        # Match the visit groups in comparison_day.html, including retakes.
+                        group_field = 'visit_number' if hospital else 'event_id'
+                        if (before.clinic_day == after.clinic_day and
+                                getattr(before.visit, group_field) == getattr(after.visit, group_field)):
+                            selected = []
+                            comparison_error = 'Choose one photograph from each of two different visits.'
             AuditEvent.objects.create(actor=request.user, hospital=hospital, action='comparison', object_id=str(patient.pk))
     navigation = clinical_navigation(request, hospital, personal=personal)
     return_links = comparison_return_context(

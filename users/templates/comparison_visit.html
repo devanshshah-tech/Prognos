@@ -4,7 +4,7 @@
   <div class="gallery">
     {% for photo in group.list %}
     <label class="photo-card comparison-photo">
-      <input type="checkbox" name="photos" value="{{ photo.pk }}" aria-label="Select photograph {{ forloop.counter }} from {{ photo.visit.created_at|date:'d M Y, H:i' }}"{% if photo in selected %} checked{% endif %}>
+      <input type="checkbox" name="photos" value="{{ photo.pk }}" autocomplete="off" aria-label="Select photograph {{ forloop.counter }} from {{ photo.visit.created_at|date:'d M Y, H:i' }}">
       {% clinical_url 'private_thumbnail' hospital photo.pk as thumbnail_url %}
       {% if deferred %}
         <img data-thumbnail="{{ thumbnail_url }}" alt="Clinical photograph" loading="lazy" decoding="async">
