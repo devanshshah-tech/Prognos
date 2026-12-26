@@ -51,6 +51,11 @@
             <button>{% if application.manual_payment_submitted_at %}Update payment details{% else %}I have paid — submit for verification{% endif %}</button>
           </form>
         </div>
+        <div class="notice" style="margin-top: 1rem;">
+          <strong>Need help with payment or verification?</strong><br>
+          Email: <a href="mailto:sureshotsnano@gmail.com">sureshotsnano@gmail.com</a><br>
+          Call / SMS / WhatsApp: <a href="tel:+918460667972" class="mono">+918460667972</a>
+        </div>
       </div>
     {% elif not application.email_verified_at %}
       <div class="subsection">

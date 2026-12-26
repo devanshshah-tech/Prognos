@@ -9,7 +9,10 @@
       <p class="hero-headline" id="hero-title">Capture privately. Compare progress over time.</p>
       <p class="hero-lead">Clinical documentation for teaching and follow-up at participating hospitals and clinics. Invited assistants record visits, propose a diagnosis, and capture consent-gated photographs in-app; authorized doctors compare dated images side by side.</p>
       <div class="hero-actions">
-        <a class="button" href="{% provider_login_url 'google' %}">Sign in with Google</a>
+        <form method="post" action="{% provider_login_url 'google' %}" style="margin: 0;">
+          {% csrf_token %}
+          <button type="submit">Sign in with Google</button>
+        </form>
         {% if applications_enabled %}<a class="button secondary" href="{% url 'workspace_interest' %}">Interested? Get Access</a>{% endif %}
       </div>
       <p class="hero-footnote">Sign in using the Google account invited by your administrator. Clinical records are restricted to authorized staff. Patients and members of the public cannot browse photographs through this website. <a href="{% url 'privacy_policy' %}">Read our privacy policy</a>.</p>

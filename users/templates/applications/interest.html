@@ -33,7 +33,12 @@
   {% url 'workspace_applications' as application_url %}
   <div class="actions">
     {% if user.is_authenticated %}<a class="button" href="{{ application_url }}">Continue application</a>
-    {% else %}<a class="button" href="{% provider_login_url 'google' next=application_url %}">Continue with Google</a>{% endif %}
+    {% else %}
+      <form method="post" action="{% provider_login_url 'google' next=application_url %}" style="margin: 0;">
+        {% csrf_token %}
+        <button type="submit">Continue with Google</button>
+      </form>
+    {% endif %}
   </div>
 </section>
 {% endblock %}
