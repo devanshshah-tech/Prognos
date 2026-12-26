@@ -346,3 +346,5 @@ Preview v0.9.0-preview.1: the exact application commit dad8e23 passed Windows an
 ## Comparison release check
 
 GitHub Actions run 51878178253 for f067662 passed Windows and PostgreSQL application tests. The dependency audit flagged sqlparse 0.6.0 (CVE-2026-112307) and Pillow 13.0.0 (CVE-2026-137940). Updating sqlparse to 0.6.1 cleared its finding in the local audit. Pillow's ImageMath advisory has no published patched version. The application accepts single-frame JPEG, PNG and WebP uploads and the source review found no ImageMath calls. The release remains blocked by the audit. Recheck the advisory and run CI before manual deployment.
+
+The mitigation blocks both `PIL.ImageMath` and `PIL._imagingmath` at Django startup. CI runs the complete dependency scan and checks the import block in a fresh Django process before accepting the sole outstanding finding. Any additional finding, changed version, available fix or failed isolation test blocks release. See [Pillow advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9).

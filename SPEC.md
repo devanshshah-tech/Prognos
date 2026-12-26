@@ -2,6 +2,8 @@
 
 ## Scope and decisions
 
+While Pillow 13.0.0 has no published fix for CVE-2026-137940, Django blocks imports of both ImageMath modules. The dependency audit permits that finding alone after verifying the import block. Remove the exception and guard when upgrading to a patched release.
+
 The primary production domain is `prognos.sureshots.in`. `prognos.bulkhead.cc` remains in the explicit host and CSRF allowlists temporarily during the transition. Public documentation links and the workspace Drive OAuth callback use the primary address. Existing Drive credentials and clinical records are preserved.
 
 Replace Gmail as the record store with PostgreSQL records and private, compressed photographs. The selected database is Neon in Singapore, with web hosting on Render. Private filesystem storage works locally, with an optional S3-compatible backend for a future private Cloudflare R2 bucket. Email is optional account infrastructure, never the clinical archive. The provisional quota is 50 MiB of compressed images per patient across all visits, rather than 50 MB of duplicated sent/received mail. Confirm this quota and retention policy with the clinic before production.

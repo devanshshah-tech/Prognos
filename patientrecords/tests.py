@@ -1,3 +1,4 @@
+from importlib import import_module
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -52,6 +53,13 @@ class FormOriginTests(SimpleTestCase):
             self.assertEqual(response.status_code, 403)
         response = self.browser.post('/csrf-probe/', HTTP_ORIGIN='http://testserver')
         self.assertEqual(response.status_code, 403)
+
+
+class ImageMathIsolationTests(SimpleTestCase):
+    def test_pillow_image_math_is_unavailable(self):
+        for module in ('PIL.ImageMath', 'PIL._imagingmath'):
+            with self.subTest(module=module), self.assertRaises(ModuleNotFoundError):
+                import_module(module)
 
 
 class DatabaseSettingsTests(SimpleTestCase):

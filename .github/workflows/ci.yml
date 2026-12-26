@@ -83,4 +83,4 @@ jobs:
           DJANGO_CSRF_TRUSTED_ORIGINS: https://records.example.test
         run: python manage.py check --deploy --fail-level WARNING
       - run: python -m pip install pip-audit
-      - run: python -m pip_audit -r requirements.lock
+      - run: python scripts/audit_dependencies.py

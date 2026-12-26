@@ -1,8 +1,16 @@
 import os
+import sys
 from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 from .database import database_config
+
+# CVE-2026-137940: PROGNOS does not use ImageMath. Block both entry points
+# before Django loads applications, including direct imports of the extension.
+for module in ('PIL.ImageMath', 'PIL._imagingmath'):
+    if sys.modules.get(module) is not None:
+        raise ImproperlyConfigured('Pillow ImageMath was loaded before the security guard.')
+    sys.modules[module] = None
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 if os.getenv('DJANGO_LOAD_ENV_FILES', 'true').lower() == 'true':
