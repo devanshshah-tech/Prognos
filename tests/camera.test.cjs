@@ -80,6 +80,43 @@ function browser(uploadsEnabled = true, userAgent = '') {
   return {ids, state, window, document, navigator, stream};
 }
 
+test('upright phone crops a wide feed consistently and releases its orientation lock', async () => {
+  const b = browser();
+  const events = [];
+  b.window.matchMedia = () => ({matches:true});
+  b.window.screen = {orientation:{
+    lock: async mode => events.push(mode),
+    unlock: () => events.push('unlock'),
+  }};
+  b.document.fullscreenEnabled = true;
+  b.document.documentElement = {requestFullscreen: async () => {
+    b.document.fullscreenElement = b.document.documentElement;
+  }};
+  b.document.exitFullscreen = async () => { b.document.fullscreenElement = null; };
+  await b.ids['start-camera'].emit('click');
+  assert.deepEqual(events, ['portrait']);
+  const frame = b.ids['camera-frame'];
+  assert.equal(parseFloat(frame.style.width) / parseFloat(frame.style.height), 3 / 4);
+  await b.ids['capture-photo'].emit('click');
+  assert.deepEqual(b.state.frames[0].drawArgs, [896,0,2304,3072,0,0,1536,2048]);
+  b.ids['confirm-photos'].emit('click');
+  assert.deepEqual(events, ['portrait', 'unlock']);
+  assert.equal(b.document.fullscreenElement, null);
+});
+
+test('a denied rotation lock keeps the portrait crop across viewport changes', async () => {
+  const b = browser();
+  b.window.matchMedia = () => ({matches:true});
+  b.window.screen = {orientation:{lock: async () => { throw new Error('Unsupported'); }}};
+  await b.ids['start-camera'].emit('click');
+  b.window.matchMedia = query => ({matches:query === '(pointer: coarse)'});
+  b.window.emit('resize');
+  await b.ids['capture-photo'].emit('click');
+  assert.equal(b.state.frames[0].height, 2048);
+  assert.equal(b.state.frames[0].width, 1536);
+  b.ids['stop-camera'].emit('click');
+});
+
 async function captureAndConfirm(b, count = 1) {
   await b.ids['start-camera'].emit('click');
   for (let index = 0; index < count; index++) await b.ids['capture-photo'].emit('click');
@@ -738,6 +775,20 @@ test('a stalled flashlight attempt does not prevent capture or digital zoom', as
   assert.equal(b.ids['capture-photo'].disabled, false);
   await b.ids['capture-photo'].emit('click');
   assert.deepEqual(b.state.frames[0].drawArgs, [1024,768,2048,1536,0,0,2048,1536]);
+});
+
+test('portrait framing also applies to a wide flash still with digital zoom', async () => {
+  const b = browser();
+  b.window.matchMedia = () => ({matches:true});
+  b.state.settings.facingMode = 'environment';
+  enablePhotoFlash(b);
+  await b.ids['start-camera'].emit('click');
+  await waitFor(() => !b.ids['camera-photo-flash'].hidden);
+  b.ids['camera-photo-flash'].emit('click');
+  pinchToDouble(b);
+  await b.ids['capture-photo'].emit('click');
+  assert.deepEqual(b.state.frames[0].drawArgs, [1578.125,562.5,843.75,1125,0,0,844,1125]);
+  b.ids['stop-camera'].emit('click');
 });
 
 test('a rear camera with still flash support offers flash at the shutter without switching lens', async () => {

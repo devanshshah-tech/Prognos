@@ -180,13 +180,41 @@
     video.style.transform = `scale(${camera?.digitalZoom || 1})`;
   }
 
+  function frameAspect() {
+    const aspect = video.videoWidth / video.videoHeight;
+    return camera.portrait && aspect > 1 ? 1 / aspect : aspect;
+  }
+
   function resizeFrame() {
     if (!camera || !video.videoWidth || !video.videoHeight) return;
     const area = stage.getBoundingClientRect();
     if (!area.width || !area.height) return;
-    const scale = Math.min(area.width / video.videoWidth, area.height / video.videoHeight);
-    frame.style.width = `${video.videoWidth * scale}px`;
-    frame.style.height = `${video.videoHeight * scale}px`;
+    const aspect = frameAspect();
+    const width = Math.min(area.width, area.height * aspect);
+    frame.style.width = `${width}px`;
+    frame.style.height = `${width / aspect}px`;
+  }
+
+  async function lockCameraOrientation(current) {
+    const orientation = window.screen?.orientation;
+    if (!orientation?.lock) return;
+    try {
+      if (!document.fullscreenElement && document.fullscreenEnabled) {
+        await document.documentElement.requestFullscreen();
+        if (camera !== current) {
+          if (!camera && document.fullscreenElement === document.documentElement) {
+            await document.exitFullscreen();
+          }
+          return;
+        }
+        current.fullscreen = true;
+      }
+      await orientation.lock(current.portrait ? 'portrait' : 'landscape');
+      if (camera === current) current.orientationLocked = true;
+      else if (!camera) orientation.unlock();
+    } catch {
+      // Some browsers deny fullscreen or orientation locking. Keep the opening crop.
+    }
   }
 
   function releaseStream(current) {
@@ -370,6 +398,10 @@
     touches.clear();
     pinch = null;
     if (current) {
+      if (current.orientationLocked) window.screen.orientation.unlock();
+      if (current.fullscreen && document.fullscreenElement === document.documentElement) {
+        document.exitFullscreen().catch(() => {});
+      }
       releaseStream(current);
       if (current.canvas) current.canvas.width = current.canvas.height = 0;
       discardPhotos(current.staged);
@@ -712,11 +744,14 @@
     const current = {stream:null, track:null, ready:false, staged:[], capturing:false, controlPending:false,
       switching:false, facing:'environment', capabilities:{}, zoom:1, digitalZoom:1, appliedZoom:1, hardwareZoom:null,
       torchAvailable:false, torchCanTry:false, torchOn:false, appliedTorch:null, torchPending:false, torchChanging:false, torchAttempted:false};
+    const mobile = window.matchMedia?.('(pointer: coarse)').matches;
+    current.portrait = mobile && window.matchMedia('(orientation: portrait)').matches;
     camera = current;
     dialogStatus.textContent = 'Opening camera...';
     updateCameraControls();
     try {
       dialog.showModal();
+      if (mobile) lockCameraOrientation(current);
       if (await openInitialCamera(current)) configureCamera(current);
     } catch (error) {
       if (camera === current) closeCamera('Unable to open camera. Check camera permission and close other camera apps.');
@@ -747,12 +782,11 @@
     const useFlash = current.photoFlashEnabled && !!current.photoCapture;
     let stillImage = null;
     try {
-      const previewWidth = video.videoWidth;
-      const previewHeight = video.videoHeight;
+      const previewAspect = frameAspect();
       const zoom = current.digitalZoom;
       let source = video;
-      let sourceWidth = previewWidth;
-      let sourceHeight = previewHeight;
+      let sourceWidth = video.videoWidth;
+      let sourceHeight = video.videoHeight;
       if (useFlash) {
         dialogStatus.textContent = 'Capturing with flash...';
         const original = await withCameraDeadline(current.photoCapture.takePhoto({fillLightMode:'flash'}), 10000);
@@ -774,9 +808,8 @@
       current.canvas = canvas;
       // Match the live view's aspect ratio and digital crop, including when the
       // camera's still-photo mode uses a different sensor aspect ratio.
-      const previewAspect = previewWidth / previewHeight;
-      const width = (stillImage ? Math.min(sourceWidth, sourceHeight * previewAspect) : sourceWidth) / zoom;
-      const height = (stillImage ? Math.min(sourceHeight, sourceWidth / previewAspect) : sourceHeight) / zoom;
+      const width = Math.min(sourceWidth, sourceHeight * previewAspect) / zoom;
+      const height = Math.min(sourceHeight, sourceWidth / previewAspect) / zoom;
       const ratio = Math.min(1, 2048 / Math.max(width, height));
       canvas.width = Math.max(1, Math.round(width * ratio));
       canvas.height = Math.max(1, Math.round(height * ratio));
