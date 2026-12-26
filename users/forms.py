@@ -19,7 +19,7 @@ default_academic_year = f"{current_year}-{current_year + 1}"
 
 class DoctorSearchForm(forms.Form):
     patient_id = forms.CharField(label='UHID / Case No.', max_length=100, required=False)
-    location = forms.ChoiceField(label='Location', choices=[('', 'Both locations')] + LOCATION_CHOICES, required=False)
+    location = forms.ChoiceField(label='Location', choices=[('', 'Both locations')] + LOCATION_CHOICES, required=False, widget=forms.HiddenInput())
     name_of_patient = forms.CharField(label='Patient name', max_length=200, required=False)
     opd_number = forms.CharField(label='Aadhar/ABHA ID', max_length=100, required=False)
     case_year = forms.CharField(label='Case year', max_length=100, required=False)
