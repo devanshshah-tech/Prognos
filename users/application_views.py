@@ -47,7 +47,7 @@ class ManualPaymentForm(forms.Form):
     sender_name = forms.CharField(
         max_length=150,
         label='Sender name (as shown in your UPI app)',
-        help_text='Used by the administrator to match your payment in HDFC.',
+        help_text='Used by the administrator to match your payment.',
     )
     reference = forms.CharField(
         max_length=100,
