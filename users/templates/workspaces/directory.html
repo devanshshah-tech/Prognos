@@ -1,8 +1,8 @@
 {% extends 'workspaces/base.html' %}
-{% block title %}Hospital and clinic workspaces{% endblock %}
+{% block title %}{{ workspace_label }}{% endblock %}
 {% block content %}
 <section class="card">
-  <h1>Hospital and clinic workspaces</h1>
+  <h1>{{ workspace_label }}</h1>
   {% if platform_admin %}<div class="actions">
     <a class="button" href="{% url 'platform_hospitals' %}">Manage hospitals and clinics</a>
     <a class="button secondary" href="{% url 'platform_administrators' %}">Platform administrators</a>

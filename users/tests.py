@@ -57,6 +57,12 @@ class ClinicalWorkflowTests(TestCase):
         self.doctor.user_permissions.add(Permission.objects.get(codename='compare_patients'))
         self.client.force_login(self.assistant)
 
+    @override_settings(WORKSPACE_APPLICATIONS_ENABLED=True)
+    def test_existing_legacy_staff_do_not_see_workspace_applications(self):
+        for user in (self.assistant, self.doctor):
+            self.client.force_login(user)
+            self.assertNotContains(self.client.get(reverse('index')), reverse('workspace_interest'))
+
     def create_visit(self, **kwargs):
         return save_submission(self.assistant, submission(**kwargs), compress_photos([synthetic_photo()]))
 

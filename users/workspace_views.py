@@ -24,7 +24,7 @@ from .workspace_access import (
     active_memberships, allowed_visits, can_manage_staff, can_review_hospital_visits, can_capture_visits, clinical_membership,
     enable_ready_workspace, has_workspace_mfa, hospital_clinical_enabled, is_platform_admin, meets_workspace_mfa,
     pending_platform_admin, platform_selected_hospital, recent_admin_google_signin, verified_google_accounts,
-    requires_workspace_mfa, workspace_clinical_available, workspace_membership,
+    requires_workspace_mfa, workspace_clinical_available, workspace_label, workspace_membership,
 )
 from .workspace_forms import (
     CreateHospitalForm, EventForm, HospitalSettingsForm, InvitationForm, MembershipForm,
@@ -86,6 +86,7 @@ def workspace_list(request):
             and not platform_admin and not platform_enrollment):
         return redirect('hospital_home', hospital_id=memberships[0].hospital_id)
     return render(request, 'workspaces/directory.html', {
+        'workspace_label': workspace_label(memberships),
         'memberships': memberships,
         'invitations': invitations,
         'platform_admin': platform_admin,

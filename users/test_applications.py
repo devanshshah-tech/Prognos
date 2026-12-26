@@ -53,6 +53,10 @@ class ApplicationTests(TestCase):
             self.assertEqual(self.client.get(reverse('workspace_interest')).status_code, 404)
             self.assertEqual(self.login(self.user('disabled')).get(reverse('workspace_applications')).status_code, 404)
 
+    def test_prospective_applicant_can_resume_from_home(self):
+        client = self.login(self.user('prospective'))
+        self.assertContains(client.get(reverse('index')), reverse('workspace_interest'))
+
     def test_actual_google_callback_only_allows_new_applicant_via_application_intent(self):
         page = self.client.get(reverse('workspace_interest'))
         self.assertContains(page, '₹1,999')

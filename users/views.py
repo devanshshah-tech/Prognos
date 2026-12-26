@@ -26,7 +26,7 @@ from .services import compress_photos, open_photo, photo_thumbnail, save_submiss
 from .workspace_access import (
     active_memberships, allowed_visits, can_manage_staff, can_review_hospital_visits, can_capture_visits, can_review_organization, clinical_membership,
     meets_workspace_mfa, hospital_clinical_enabled, platform_selected_hospital, platform_status,
-    uses_original_anand_capture, workspace_clinical_available, workspace_display_role,
+    uses_original_anand_capture, workspace_clinical_available, workspace_display_role, workspace_label,
 )
 from .workspace_forms import AnandCaptureForm, HospitalCaptureForm
 from .identity import display_name, display_role
@@ -80,6 +80,7 @@ def index(request):
     doctor_only = False
     legacy_access_url = None
     admin_workspaces = []
+    memberships = []
     if request.user.is_authenticated:
         platform = platform_status(request)
         workspace_role = workspace_display_role(request)
@@ -127,7 +128,10 @@ def index(request):
                 legacy_access_url = reverse('legacy_assistant_access')
     return render(request, 'index.html', {'can_submit': submit, 'can_review': review, 'platform_status': platform,
         'applications_enabled': settings.WORKSPACE_APPLICATIONS_ENABLED,
-        'workspace_role': workspace_role, 'hospital': hospital, 'doctor_only': doctor_only,
+        'show_applications': settings.WORKSPACE_APPLICATIONS_ENABLED and not (
+            platform or workspace_role or submit or review or legacy_access_url),
+        'workspace_role': workspace_role, 'workspace_label': workspace_label(memberships),
+        'hospital': hospital, 'doctor_only': doctor_only,
         'legacy_access_url': legacy_access_url,
         'admin_workspaces': admin_workspaces,
         'separate_original_records': any(workspace['organization'] for workspace in admin_workspaces),

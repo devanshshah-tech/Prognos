@@ -121,6 +121,15 @@ def recent_admin_google_signin(request):
         for entry in get_authentication_records(request, request.user))
 
 
+def workspace_label(memberships):
+    types = {member.hospital.workspace_type for member in memberships}
+    if not types:
+        return 'Workspace invitations'
+    if len(types) > 1:
+        return 'Choose Workspace'
+    return 'Clinic Workspace' if memberships[0].hospital.is_clinic else 'Hospital Workspace'
+
+
 def workspace_display_role(request, *, hospital_id=None):
     accounts = verified_google_accounts(request)
     if not accounts:

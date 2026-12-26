@@ -26,13 +26,13 @@
         {% if applications_enabled %}<a class="button secondary" href="{% url 'platform_applications' %}">Applications &amp; Payments</a>{% endif %}
       {% elif workspace_role %}
         {% if doctor_only and hospital %}
-          <a class="button" href="{% url 'hospital_home' hospital.pk %}">Open hospital</a>
+          <a class="button" href="{% url 'hospital_home' hospital.pk %}">{{ workspace_label }}</a>
         {% else %}
-          <a class="button" href="{% url 'workspace_list' %}">{% if doctor_only %}Choose hospital or clinic{% else %}Hospital and clinic workspaces{% endif %}</a>
+          <a class="button" href="{% url 'workspace_list' %}">{{ workspace_label }}</a>
         {% endif %}
       {% endif %}
       {% if not platform_status %}
-        {% if applications_enabled %}<a class="button secondary" href="{% url 'workspace_interest' %}">Workspace applications</a>{% endif %}
+        {% if show_applications %}<a class="button secondary" href="{% url 'workspace_interest' %}">Workspace applications</a>{% endif %}
         {% if can_submit %}<a class="button" href="{% url 'submit_patient_details' %}">New patient visit{% if separate_original_capture %} &middot; Original records{% endif %}</a>{% endif %}
         {% if can_review and not admin_workspaces %}<a class="button secondary" href="{% url 'recent_visits' %}">Recent visits</a><a class="button" href="{% url 'doctor_search' %}">Find records and compare photos</a>{% endif %}
         {% if legacy_access_url %}<a class="button secondary" href="{{ legacy_access_url }}">{% if admin_workspaces %}Original assistant grants{% else %}Manage Assistants{% endif %}</a>{% endif %}

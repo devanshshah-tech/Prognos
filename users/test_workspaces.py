@@ -88,6 +88,34 @@ class HospitalWorkspaceTests(TestCase):
         self.assertNotContains(public_home, f'action="{logout}"')
         self.assertEqual(client.get(workspace).status_code, 302)
 
+    @override_settings(WORKSPACE_APPLICATIONS_ENABLED=True)
+    def test_member_navigation_uses_workspace_type_and_hides_applications(self):
+        clinic = Hospital.objects.create(name='Synthetic Clinic', workspace_type=Hospital.Type.CLINIC)
+        self.member(clinic, self.other_owner, 'owner')
+        for role in ('doctor', 'assistant'):
+            self.member(self.anand, self.user(role), role)
+        for member in HospitalMembership.objects.filter(hospital=self.anand):
+            self.login(member.user, mfa=member.role == 'owner')
+            page = self.client.get(reverse('index'), follow=True)
+            self.assertNotContains(page, reverse('workspace_interest'))
+            self.assertNotContains(page, 'Hospital and clinic workspaces')
+            if member.role == 'owner':
+                self.assertContains(page, '>Hospital Workspace</a>')
+        self.login(self.other_owner, mfa=True)
+        self.assertContains(self.client.get(reverse('index')), '>Choose Workspace</a>')
+        HospitalMembership.objects.filter(user=self.other_owner, hospital=self.other).update(active=False)
+        page = self.client.get(reverse('index'), follow=True)
+        self.assertNotContains(page, reverse('workspace_interest'))
+        self.assertContains(page, 'Clinic settings')
+        self.other_owner.user_permissions.add(Permission.objects.get(codename='compare_patients'))
+        page = self.client.get(reverse('index'))
+        self.assertContains(page, '>Clinic Workspace</a>')
+        self.assertNotContains(page, reverse('workspace_interest'))
+        self.member(clinic, self.owner, 'assistant')
+        HospitalMembership.objects.filter(user=self.owner, hospital=self.anand).update(active=False)
+        self.login(self.owner)
+        self.assertContains(self.client.get(reverse('workspace_list')), '<h1>Clinic Workspace</h1>')
+
     def test_workspace_directory_opens_only_active_admin_workspace_without_pending_invitations(self):
         self.login(self.owner, mfa=True)
         directory = reverse('workspace_list')
@@ -678,7 +706,7 @@ class HospitalWorkspaceTests(TestCase):
             self.assertNotContains(unavailable, 'New patient visit')
         invited.user_permissions.add(Permission.objects.get(codename='compare_patients'))
         original_home = self.client.get(reverse('index'))
-        self.assertContains(original_home, 'Open hospital')
+        self.assertContains(original_home, 'Hospital Workspace')
         self.assertContains(original_home, f'href="{reverse("doctor_search")}"')
         self.assertNotContains(original_home, 'Hospital workspaces')
         self.assertEqual(self.client.get(reverse('hospital_staff', args=[self.anand.pk])).status_code, 403)
