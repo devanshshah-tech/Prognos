@@ -75,8 +75,20 @@ class ApplicationTests(TestCase):
         self.assertEqual(WorkspaceApplication.objects.count(), 1)
         self.assertEqual(self.login(self.user('different-account')).get(url).status_code, 200)
 
+    def test_existing_hospital_administrator_does_not_see_storage_guidance(self):
+        owner = self.user('existing-owner')
+        hospital = Hospital.objects.create(name='Synthetic Hospital')
+        HospitalMembership.objects.create(hospital=hospital, user=owner, role='owner',
+                                          google_subject='subject-existing-owner')
+        client = self.login(owner)
+        for page in ('index', 'workspace_interest', 'workspace_applications'):
+            response = client.get(reverse(page))
+            self.assertNotContains(response, 'dedicated Gmail account', status_code=200 if page == 'index' else 403)
+
     def test_actual_google_callback_only_allows_new_applicant_via_application_intent(self):
         page = self.client.get(reverse('workspace_interest'))
+        self.assertContains(page, 'dedicated Gmail account for your hospital')
+        self.assertContains(page, 'most free storage')
         self.assertContains(page, '₹1,999')
         self.assertContains(page, '₹9,999')
         profile = {'sub': 'synthetic-applicant-google', 'email': 'synthetic-applicant@example.test',
