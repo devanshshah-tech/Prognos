@@ -20,7 +20,7 @@ switch (process.argv[2]) {
     console.log('Django build passed: system checks, migration consistency, static assets.');
     break;
   case 'test':
-    // Unit tests never pick up the linked production URL from dotenv or the shell.
+    // Unit tests never pick up the linked local-dev URL from dotenv or the shell.
     env.DJANGO_LOAD_ENV_FILES = 'false';
     env.DJANGO_DEBUG = 'true';
     env.DJANGO_SETTINGS_MODULE = 'patientrecords.settings';

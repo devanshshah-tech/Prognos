@@ -81,8 +81,10 @@ def http_workflow(environment):
         session.save()
         return user, session.session_key
 
-    assistant, assistant_session = account('neon_synthetic_assistant')
-    doctor, doctor_session = account('neon_synthetic_doctor', doctor=True)
+    run_id = uuid.uuid4().hex[:10]
+    patient_id = str(100000 + uuid.uuid4().int % 900000)
+    assistant, assistant_session = account('neon_synthetic_assistant_' + run_id)
+    doctor, doctor_session = account('neon_synthetic_doctor_' + run_id, doctor=True)
     connection.close()
     with socket.socket() as probe:
         probe.bind(('127.0.0.1', 0))
@@ -132,7 +134,7 @@ def http_workflow(environment):
         image = BytesIO()
         Image.new('RGB', (64, 64), (100, 160, 190)).save(image, 'JPEG')
         boundary = 'clinical-synthetic-' + uuid.uuid4().hex
-        values = {'csrfmiddlewaretoken': csrf, 'submission_id': str(uuid.uuid4()), 'patient_id': '999991',
+        values = {'csrfmiddlewaretoken': csrf, 'submission_id': str(uuid.uuid4()), 'patient_id': patient_id,
             'consent_confirmed': 'on', 'opd_number': 'SYNTHETIC-OPD', 'case_year': '2026',
             'name_of_patient': 'Synthetic verification only', 'age': '25', 'gender': 'O',
             'diagnosis': 'Synthetic test condition', 'name_of_assistant': 'Synthetic assistant', 'roll_number': '1'}
@@ -143,12 +145,13 @@ def http_workflow(environment):
         body.write(image.getvalue())
         body.write(f'\r\n--{boundary}--\r\n'.encode())
         request = Request(base + '/submit-patient-details/', data=body.getvalue(),
-            headers={'Content-Type': f'multipart/form-data; boundary={boundary}'})
+            headers={'Content-Type': f'multipart/form-data; boundary={boundary}', 'Accept': 'application/json'})
         with assistant_browser.open(request, timeout=45) as response:
-            assert response.status == 200
-            assert b'Patient record and photographs saved securely.' in response.read()
+            assert response.status == 201
+            destination = json.load(response)['redirect_url']
+            assert get(assistant_browser, destination)[0] == 200
         connection.close()
-        visit = Visit.objects.get(patient__patient_id='999991')
+        visit = Visit.objects.get(submission_id=values['submission_id'], patient__patient_id=patient_id)
         photo = visit.photos.get()
         assert visit.submitted_by_id == assistant.pk and visit.consent_confirmed
         assert Patient.objects.get(pk=visit.patient_id).photo_bytes == photo.size_bytes
@@ -161,8 +164,8 @@ def http_workflow(environment):
         print('PASS real HTTP privacy: assistant photo request returned 403', flush=True)
         doctor_browser, doctor_jar = browser(doctor_session)
         assert get(doctor_browser, '/doctor/')[0] == 200
-        status, content, _ = post(doctor_browser, doctor_jar, '/doctor/', {'patient_id': '999991'})
-        assert status == 200 and b'999991' in content
+        status, content, _ = post(doctor_browser, doctor_jar, '/doctor/', {'patient_id': patient_id})
+        assert status == 200 and patient_id.encode() in content
         status, content, headers = get(doctor_browser, f'/photos/{photo.pk}/')
         assert status == 200 and content.startswith(b'\xff\xd8')
         assert headers['Cache-Control'] == 'no-store, private'
@@ -186,11 +189,11 @@ def main():
     parser.add_argument('--skip-tests', action='store_true', help='Skip the full regression suite; still run live SQL and HTTP smoke checks.')
     args = parser.parse_args()
     local = dotenv_values(ROOT / ('.env' if (ROOT / '.env').exists() else '.env.local'))
-    connection_check(local['DATABASE_URL'], 'linked production pooled connection (read-only)')
+    connection_check(local['DATABASE_URL'], 'linked local-dev pooled connection (read-only)')
     name = 'agent-verify-' + uuid.uuid4().hex[:12]
     expiry = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
     print(f'Creating disposable schema-only branch {name}', flush=True)
-    created = neon('branches', 'create', '--project-id', PROJECT, '--name', name, '--parent', 'production',
+    created = neon('branches', 'create', '--project-id', PROJECT, '--name', name, '--parent', 'local-dev',
         '--schema-only', '--no-secrets', '--expires-at', expiry, '-o', 'json', json_output=True)
     branch = created.get('branch', created)
     branch_id = branch['id']
@@ -217,7 +220,7 @@ def main():
             environment['DATABASE_URL'] = pooled
             environment['DJANGO_SETTINGS_MODULE'] = 'patientrecords.settings'
             http_workflow(environment)
-        print('PASS Neon integration end to end; production rows were not copied or modified.', flush=True)
+        print('PASS Neon integration end to end; local-dev rows were not copied or modified.', flush=True)
     finally:
         print(f'Removing disposable verification branch {name}', flush=True)
         neon('branches', 'delete', branch_id, '--project-id', PROJECT)

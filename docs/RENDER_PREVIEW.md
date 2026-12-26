@@ -1,6 +1,6 @@
 # Render preview release
 
-The public preview uses a separate schema-only Neon database (`render-preview`) with no copied patient records. Its original temporary expiry was removed at the operator's request; it now has no scheduled expiration. Neon Free remains subject to current usage quotas and provider terms, not a 14-day data-retention limit. The local production-linked environment remains unchanged.
+Render uses the Neon branch now named `production`. It started as a schema-only branch named `render-preview` with no copied patient records. Its original temporary expiry was removed at the operator's request; it now has no scheduled expiration. Neon Free remains subject to current usage quotas and provider terms, not a 14-day data-retention limit. Local development uses the separate `local-dev` branch.
 
 `render.yaml` describes the free Singapore Python service with manual deploys. Its defaults disable saving server-side even if JavaScript is bypassed. After Drive authorization and storage verification, the existing service may override `PHOTO_STORAGE=drive` and `CLINICAL_UPLOADS_ENABLED=true` for synthetic visit tests. The global preview notice was removed at the operator's request; operational launch gates still apply. Do not photograph patients or enter their details before clinical launch gates pass.
 
