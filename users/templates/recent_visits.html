@@ -3,35 +3,70 @@
 {% block title %}Recent visits{% endblock %}
 {% block content %}
 <section class="card">
-  <p class="eyebrow">{% if organization %}Organization Records{% elif personal_review %}My visits &middot; {{ hospital.name }}{% else %}Doctor workspace{% endif %}</p><h1>Recent visits</h1>
-  <a class="button secondary" href="{{ home_url }}">Back to home</a>
-  <p>{% if show_locations %}Visits across both locations. Dates and times are in India time (IST).{% else %}Visits at {{ hospital.name }}. Dates and times are in {{ hospital.time_zone }}.{% endif %} Choose the same date in both fields to view one day.</p>
-  <form method="get">{{ form.as_p }}<div class="actions"><button>Show visits</button><a class="button secondary" href="{{ recent_url }}?doctor={{ form.cleaned_data.doctor|default:"" }}&amp;treatment_site={{ form.cleaned_data.treatment_site|default:"" }}">Today</a></div></form>
+  <div class="records-heading">
+    <div>
+      <p class="eyebrow">{% if organization %}Organization Records{% elif personal_review %}My visits &middot; {{ hospital.name }}{% else %}Doctor workspace{% endif %}</p>
+      <h1>Recent visits</h1>
+    </div>
+    <a class="button secondary button-sm" href="{{ home_url }}">Back to home</a>
+  </div>
+  <p class="records-intro">{% if show_locations %}Visits across both locations. Dates and times are in India time (IST).{% else %}Visits at {{ hospital.name }}. Dates and times are in {{ hospital.time_zone }}.{% endif %} Choose the same date in both fields to view one day.</p>
+  <form method="get" class="records-filters">
+    {{ form.as_p }}
+    <div class="actions">
+      <button>Show visits</button>
+      <a class="button secondary" href="{{ recent_url }}?doctor={{ form.cleaned_data.doctor|default:"" }}&amp;treatment_site={{ form.cleaned_data.treatment_site|default:"" }}">Today</a>
+    </div>
+  </form>
 </section>
 {% if page is not None %}
 <section class="card">
-  <h2>{{ page.paginator.count }} visit{{ page.paginator.count|pluralize }} &middot; {{ form.cleaned_data.start_date|date:'d M Y' }} to {{ form.cleaned_data.end_date|date:'d M Y' }}</h2>
-  {% if page.object_list %}<p>{% if organization %}Grouped by treating doctor, with newest visits first in each group.{% else %}Latest visits first.{% endif %}</p>{% endif %}
+  <div class="card-header">
+    <div>
+      <h2>{{ page.paginator.count }} visit{{ page.paginator.count|pluralize }} &middot; {{ form.cleaned_data.start_date|date:'d M Y' }} to {{ form.cleaned_data.end_date|date:'d M Y' }}</h2>
+      {% if page.object_list %}<p class="records-context">{% if organization %}Grouped by treating doctor, with newest visits first in each group.{% else %}Latest visits first.{% endif %}</p>{% endif %}
+    </div>
+  </div>
   {% for doctor, visits in doctor_sections.items %}
-  {% if organization %}<h3>{{ doctor|default:"No treating doctor recorded" }}</h3>{% endif %}
-  {% for visit in visits %}
-  <article class="photo-card">
-    <h3>{{ visit.details.name_of_patient }}</h3>
-    <p>UHID / Case No.: {{ visit.patient.patient_id }} &middot; {% if show_locations %}{{ visit.patient.get_location_display }}{% else %}{{ hospital.name }}{% endif %} &middot; Visit {{ visit.visit_number }}<br>
-    {{ visit.created_at|date:'d M Y, H:i T' }}<br>
-    Treatment site: {{ visit.treatment_site_name }}<br>
-    Visit reason: {{ visit.details.diagnosis }}<br>
-    Assistant: {{ visit.details.name_of_assistant|default:"Not recorded" }} &middot; {{ visit.photo_count }} photo{{ visit.photo_count|pluralize }}</p>
-    <a class="button secondary" href="{% clinical_url 'visit_detail' hospital visit.pk %}?recent=1&amp;{{ date_query }}&amp;page={{ page.number }}">View visit and photos</a>
-  </article>
+    {% if organization %}<h3 style="margin: 1rem 0 0.6rem;">{{ doctor|default:"No treating doctor recorded" }}</h3>{% endif %}
+    <div class="list-rows" style="margin-bottom: 1rem;">
+      {% for visit in visits %}
+        <article class="list-row">
+          <div class="list-row-main">
+            <div class="list-row-title">
+              <span>{{ visit.details.name_of_patient }}</span>
+              <span class="status-pill is-info is-plain mono">{{ visit.patient.patient_id }}</span>
+              <span class="status-pill is-plain tabular">Visit {{ visit.visit_number }}</span>
+            </div>
+            <div class="list-row-meta">
+              <span class="tabular">{{ visit.created_at|date:'d M Y, H:i T' }}</span>
+              <span>{% if show_locations %}{{ visit.patient.get_location_display }}{% else %}{{ hospital.name }}{% endif %}</span>
+              <span>{{ visit.treatment_site_name }}</span>
+              <span>Assistant: {{ visit.details.name_of_assistant|default:"Not recorded" }}</span>
+              <span class="tabular">{{ visit.photo_count }} photo{{ visit.photo_count|pluralize }}</span>
+            </div>
+            {% if visit.details.diagnosis %}
+              <p class="list-row-detail">{{ visit.details.diagnosis }}</p>
+            {% endif %}
+          </div>
+          <div class="list-row-actions">
+            <a class="button secondary button-sm" href="{% clinical_url 'visit_detail' hospital visit.pk %}?recent=1&amp;{{ date_query }}&amp;page={{ page.number }}">View visit and photos</a>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% empty %}
+    <div class="empty-state">
+      <strong>No visits found</strong>
+      <span>{% if form.cleaned_data.doctor %}No visits match this doctor and date range.{% else %}No visits were added during these dates.{% endif %}</span>
+    </div>
   {% endfor %}
-  {% empty %}<p>{% if form.cleaned_data.doctor %}No visits match this doctor and date range.{% else %}No visits were added during these dates.{% endif %}</p>{% endfor %}
   {% if page.paginator.num_pages > 1 %}
-  <nav class="actions" aria-label="Visit pages">
-    {% if page.has_previous %}<a class="button secondary" href="?{{ date_query }}&amp;page={{ page.previous_page_number }}">Newer visits</a>{% endif %}
-    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
-    {% if page.has_next %}<a class="button secondary" href="?{{ date_query }}&amp;page={{ page.next_page_number }}">Older visits</a>{% endif %}
-  </nav>
+    <nav class="pagination-bar" aria-label="Visit pages">
+      <div>{% if page.has_previous %}<a class="button secondary button-sm" href="?{{ date_query }}&amp;page={{ page.previous_page_number }}">&larr; Newer visits</a>{% endif %}</div>
+      <span class="pagination-info">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+      <div>{% if page.has_next %}<a class="button secondary button-sm" href="?{{ date_query }}&amp;page={{ page.next_page_number }}">Older visits &rarr;</a>{% endif %}</div>
+    </nav>
   {% endif %}
 </section>
 {% endif %}

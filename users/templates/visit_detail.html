@@ -2,21 +2,12 @@
 {% block title %}Visit details | {{ app_name }}{% endblock %}
 {% block content %}
 <section class="card" data-photo-gallery>
-  <p class="eyebrow">Doctor workspace · Single visit</p>
-  <h1>{{ visit.details.name_of_patient }}</h1>
-  <p>UHID / Case No.: {{ visit.patient.patient_id }} &middot; {% if show_locations %}{{ visit.patient.get_location_display }}{% else %}{{ hospital.name }}{% endif %} &middot; Visit {{ visit.visit_number }}</p>
-  <p>{{ visit.created_at|date:'d M Y' }} ({{ hospital.time_zone|default:"India time" }})</p>
-  <p>Treatment site: {{ opened_visit.treatment_site_name }}</p>
-  {% if opened_visit.treating_doctor %}
-    <p>Treating doctor: {{ opened_visit.treating_doctor }}</p>
-  {% endif %}
-  <div class="actions">
-    {% if recent_url %}<a class="button secondary" href="{{ recent_url }}">Back to recent visits</a>{% endif %}
-    {% include 'back_to_search.html' %}
-    <a class="button secondary" href="{{ search_url }}">Back to patient records</a>
-    <a class="button secondary" href="{{ home_url }}">Back to home</a>
-    {% if can_share_visit %}<a class="button secondary" href="{% url 'share_hospital_visit' hospital.pk opened_visit.pk %}">Share patient visits</a>{% endif %}
-    <form method="post" action="{{ compare_url }}">
+  <div class="records-heading">
+    <div>
+      <p class="eyebrow">Doctor workspace &middot; Single visit</p>
+      <h1>{{ visit.details.name_of_patient }}</h1>
+    </div>
+    <form method="post" action="{{ compare_url }}" style="margin: 0;">
       {% csrf_token %}
       <input type="hidden" name="patient_id" value="{{ visit.patient.patient_id }}">
       {% if show_locations %}<input type="hidden" name="location" value="{{ visit.patient.location }}">{% endif %}
@@ -26,17 +17,34 @@
       <button>Compare across visits</button>
     </form>
   </div>
-  <h2>Photographs from this visit</h2>
+  <dl class="meta-grid">
+    <div class="meta-item"><dt>UHID / Case No.</dt><dd class="mono">{{ visit.patient.patient_id }}</dd></div>
+    <div class="meta-item"><dt>Location</dt><dd>{% if show_locations %}{{ visit.patient.get_location_display }}{% else %}{{ hospital.name }}{% endif %}</dd></div>
+    <div class="meta-item"><dt>Visit &amp; date</dt><dd class="tabular">Visit {{ visit.visit_number }} &middot; {{ visit.created_at|date:'d M Y' }} ({{ hospital.time_zone|default:"India time" }})</dd></div>
+    <div class="meta-item"><dt>Treatment site</dt><dd>{{ opened_visit.treatment_site_name }}</dd></div>
+    {% if opened_visit.treating_doctor %}
+      <div class="meta-item"><dt>Treating doctor</dt><dd>{{ opened_visit.treating_doctor }}</dd></div>
+    {% endif %}
+  </dl>
+  <div class="actions">
+    {% if recent_url %}<a class="button secondary button-sm" href="{{ recent_url }}">Back to recent visits</a>{% endif %}
+    {% include 'back_to_search.html' %}
+    <a class="button secondary button-sm" href="{{ search_url }}">Back to patient records</a>
+    <a class="button secondary button-sm" href="{{ home_url }}">Back to home</a>
+    {% if can_share_visit %}<a class="button secondary button-sm" href="{% url 'share_hospital_visit' hospital.pk opened_visit.pk %}">Share patient visits</a>{% endif %}
+  </div>
+  <div class="section-heading">
+    <h2>Photographs from this visit</h2>
+  </div>
   {% for submission in submissions %}
   <section class="comparison-visit">
-    <h3>Submitted at {{ submission.created_at|date:'H:i T' }}</h3>
-    <p>Age at visit: {{ submission.details.age }} &middot; Case year: {{ submission.case_year }}</p>
-    <p>Diagnosis: {{ submission.details.diagnosis }}</p>
-    {% if hospital %}<p>Submitted by: {{ submission.submitted_by.get_full_name|default:submission.submitted_by.email }}</p>{% else %}<p>Assistant: {{ submission.details.name_of_assistant|default:"Not recorded" }}</p>{% endif %}
+    <h3>Submitted at <time>{{ submission.created_at|date:'H:i T' }}</time></h3>
+    <p class="muted" style="font-size: 0.9rem;">Age at visit: {{ submission.details.age }} &middot; Case year: {{ submission.case_year }} &middot; {% if hospital %}Submitted by: {{ submission.submitted_by.get_full_name|default:submission.submitted_by.email }}{% else %}Assistant: {{ submission.details.name_of_assistant|default:"Not recorded" }}{% endif %}</p>
+    {% if submission.details.diagnosis %}<p><strong>Diagnosis:</strong> {{ submission.details.diagnosis }}</p>{% endif %}
     <div class="gallery">
       {% for photo in submission.photos.all %}
         {% include 'photo_thumbnail.html' with photo=photo visit=visit photo_timestamp=submission.created_at %}
-      {% empty %}<p>No photographs for this submission.</p>{% endfor %}
+      {% empty %}<p class="muted">No photographs for this submission.</p>{% endfor %}
     </div>
   </section>
   {% endfor %}

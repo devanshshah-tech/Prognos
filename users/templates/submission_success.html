@@ -2,16 +2,21 @@
 {% load clinical_urls %}
 {% block title %}Visit saved | Clinical records{% endblock %}
 {% block content %}
-<section class="card save-confirmation" aria-labelledby="confirmation-title">
+<section class="card save-confirmation" aria-labelledby="confirmation-title" style="max-width: 42rem; margin: 1.5rem auto;">
+  <span class="confirmation-mark" aria-hidden="true">&#x2713;</span>
   <p class="eyebrow">Saved successfully</p>
   <h1 id="confirmation-title">Visit added for {{ visit.details.name_of_patient }}</h1>
   <p class="confirmation-count">{{ photo_count }} image{{ photo_count|pluralize }} uploaded successfully.</p>
-  <p>Case {{ visit.patient.patient_id }} &middot; {{ hospital.name|default:visit.patient.get_location_display }} &middot; Visit {{ visit.visit_number }}</p>
-  <p>You can now close this page or add another visit.</p>
+  <dl class="meta-grid">
+    <div class="meta-item"><dt>UHID / Case No.</dt><dd class="mono">{{ visit.patient.patient_id }}</dd></div>
+    <div class="meta-item"><dt>Location</dt><dd>{{ hospital.name|default:visit.patient.get_location_display }}</dd></div>
+    <div class="meta-item"><dt>Visit</dt><dd class="tabular">Visit {{ visit.visit_number }}</dd></div>
+  </dl>
+  <p class="muted">You can now close this page or add another visit.</p>
   <div class="actions">
     <a class="button" href="{{ capture_url }}">Add another visit</a>
     <a class="button secondary" href="{{ home_url }}">Back to home</a>
-    {% if can_review %}<a href="{% clinical_url 'visit_detail' hospital visit.pk %}">View saved visit</a>{% endif %}
+    {% if can_review %}<a class="button secondary" href="{% clinical_url 'visit_detail' hospital visit.pk %}">View saved visit</a>{% endif %}
   </div>
 </section>
 {% endblock %}

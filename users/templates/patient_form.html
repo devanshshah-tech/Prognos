@@ -3,11 +3,17 @@
 {% block title %}New patient visit{% endblock %}
 {% block content %}
 <section class="card">
-  <p class="eyebrow">New visit</p><h1>Document the patient’s condition</h1>
-  <p>Use the same UHID / Case No. at each visit. Photograph visible injuries or conditions only after obtaining consent.</p>
+  <div class="records-heading">
+    <div>
+      <p class="eyebrow">New visit</p>
+      <h1>Document the patient&rsquo;s condition</h1>
+    </div>
+    <a class="button secondary button-sm" href="{{ home_url }}">Back</a>
+  </div>
+  <p class="records-intro">Use the same UHID / Case No. at each visit. Photograph visible injuries or conditions only after obtaining consent.</p>
   {% if not workspace_storage_ready %}
-    <p class="notice">Photo storage is unavailable. {% if hospital.is_clinic %}Your clinic doctor must connect or reconnect Google Drive.{% else %}Ask your hospital administrator to connect or reconnect Google Drive.{% endif %}</p>
-  {% elif not uploads_enabled %}<p class="notice">Camera preview is available for testing with objects only. Visits and photographs cannot be saved yet.</p>{% endif %}
+    <p class="notice notice-warning">Photo storage is unavailable. {% if hospital.is_clinic %}Your clinic doctor must connect or reconnect Google Drive.{% else %}Ask your hospital administrator to connect or reconnect Google Drive.{% endif %}</p>
+  {% elif not uploads_enabled %}<p class="notice notice-warning">Camera preview is available for testing with objects only. Visits and photographs cannot be saved yet.</p>{% endif %}
   <form id="patient-form" method="post" data-uploads-enabled="{{ uploads_enabled|yesno:'true,false' }}" action="{{ capture_url }}">
     {% csrf_token %}
     {% if form.assignment or form.treating_doctor %}
@@ -24,8 +30,8 @@
     {% else %}
       {{ form.as_p }}
     {% endif %}
-    <fieldset><legend>Clinical photographs</legend>
-      <p>Up to 10 photos per visit. Open the camera, take photographs and tap the tick to add them to the upload queue. Use consistent lighting and angles. PROGNOS keeps captures in this page's memory until saved or discarded.</p>
+    <fieldset class="capture-photos-fieldset"><legend>Clinical photographs</legend>
+      <p class="muted" style="font-size: 0.9rem;">Up to 10 photos per visit. Open the camera, take photographs and tap the tick to add them to the upload queue. Use consistent lighting and angles. PROGNOS keeps captures in this page's memory until saved or discarded.</p>
       <div class="actions">
         <button type="button" id="start-camera">Open camera</button>
       </div>
@@ -61,8 +67,8 @@
       </dialog>
     </fieldset>
     <p id="submit-status" role="alert" aria-live="assertive" tabindex="-1"></p>
-    <div class="actions"><button id="submit-button"{% if not uploads_enabled %} disabled{% endif %}>Save patient visit</button>{% if not form.assignment and not form.treating_doctor %}<a href="{{ home_url }}">Back</a>{% endif %}</div>
-    {% if form.assignment or form.treating_doctor %}</div><a href="{{ home_url }}">Back</a>{% endif %}
+    <div class="actions"><button id="submit-button"{% if not uploads_enabled %} disabled{% endif %}>Save patient visit</button>{% if not form.assignment and not form.treating_doctor %}<a class="button secondary" href="{{ home_url }}">Back</a>{% endif %}</div>
+    {% if form.assignment or form.treating_doctor %}</div><a class="button secondary" href="{{ home_url }}">Back</a>{% endif %}
   </form>
 </section>
 <script src="{% static 'users/camera.js' %}" defer></script>

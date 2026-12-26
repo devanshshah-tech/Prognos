@@ -5,44 +5,63 @@
 <section class="card">
   <div class="records-heading">
     <div>
+      <p class="eyebrow">{% if organization %}Organization Records{% elif personal_review %}My visits &middot; {{ hospital.name }}{% else %}Doctor workspace{% endif %}</p>
       <h1>Find patient records</h1>
-      <p class="records-context">{% if organization %}Organization Records{% elif personal_review %}My visits &middot; {{ hospital.name }}{% else %}Doctor workspace{% endif %}</p>
     </div>
-    <a class="button secondary" href="{{ home_url }}">Back to home</a>
+    <a class="button secondary button-sm" href="{{ home_url }}">Back to home</a>
   </div>
   <p class="records-intro">Search using a UHID / Case No., patient name, Aadhar/ABHA ID, case year or diagnosis. IDs and case years match exactly; names and diagnoses accept partial text. Searches are combined.</p>
   <form method="post" class="records-filters">{% csrf_token %}{{ form.as_p }}<button>Search records</button></form>
 </section>
-{% if searched %}<section class="card"><h2>Matching visits</h2>
-  {% for doctor, groups in doctor_sections.items %}
-  {% if organization %}<h3>{{ doctor|default:"No treating doctor recorded" }}</h3>{% endif %}
-  {% for group in groups %}<section class="records-patient" data-photo-gallery>
-    <h2>{{ group.name }} · {{ group.patient.patient_id }} ({% if show_locations %}{{ group.patient.get_location_display }}{% else %}{{ hospital.name }}{% endif %})</h2>
-    <form method="post" action="{{ compare_url }}">
-      {% csrf_token %}
-      <input type="hidden" name="patient_id" value="{{ group.patient.patient_id }}">
-      {% if show_locations %}<input type="hidden" name="location" value="{{ group.patient.location }}">{% endif %}
-      {% if organization %}<input type="hidden" name="doctor" value="{{ doctor.pk|default:'unassigned' }}">{% endif %}
-      {% for field in comparison_search_form %}{{ field.as_hidden }}{% endfor %}
-      <button>Compare across visits</button>
-    </form>
-    {% for visit in group.visits %}<article class="records-visit">
-    <h3>Visit {{ visit.visit_number }} · {{ visit.created_at|date:'d M Y, H:i' }}</h3>
-    <p>Age at visit: {{ visit.details.age }}{% if visit.details.opd_number %} · Aadhar/ABHA ID: {{ visit.details.opd_number }}{% endif %} · Case year: {{ visit.details.case_year }}<br>{{ visit.details.diagnosis }}</p>
-    <p>Treatment site: {{ visit.treatment_site_name }}</p>
-    <p>Assistant: {{ visit.details.name_of_assistant|default:"Not recorded" }}</p>
-    <form method="post" action="{% clinical_url 'visit_detail' hospital visit.pk %}">
-      {% csrf_token %}
-      {% for field in comparison_search_form %}{{ field.as_hidden }}{% endfor %}
-      <button class="secondary">View this visit</button>
-    </form>
-    <div class="gallery">
-      {% for photo in visit.photos.all %}{% include 'photo_thumbnail.html' with photo=photo visit=visit %}{% empty %}<p>No photographs for this visit.</p>{% endfor %}
+{% if searched %}<section class="card">
+  <div class="card-header">
+    <div>
+      <h2>Matching visits</h2>
+      <p class="records-context">Results are limited to the latest 50 matching visits. Add filters to narrow your search.</p>
     </div>
-    </article>{% endfor %}
-  </section>{% endfor %}
-  {% empty %}<p>No matching visits found.</p>{% endfor %}
-  <p>Results are limited to the latest 50 matching visits. Add filters to narrow your search.</p>
+  </div>
+  {% for doctor, groups in doctor_sections.items %}
+    {% if organization %}<h3 style="margin: 1rem 0 0.5rem;">{{ doctor|default:"No treating doctor recorded" }}</h3>{% endif %}
+    {% for group in groups %}<section class="records-patient" data-photo-gallery>
+      <div class="records-patient-header">
+        <div>
+          <h2>{{ group.name }}</h2>
+          <p class="records-context">
+            <span class="mono">{{ group.patient.patient_id }}</span> &middot;
+            {% if show_locations %}{{ group.patient.get_location_display }}{% else %}{{ hospital.name }}{% endif %}
+          </p>
+        </div>
+        <form method="post" action="{{ compare_url }}">
+          {% csrf_token %}
+          <input type="hidden" name="patient_id" value="{{ group.patient.patient_id }}">
+          {% if show_locations %}<input type="hidden" name="location" value="{{ group.patient.location }}">{% endif %}
+          {% if organization %}<input type="hidden" name="doctor" value="{{ doctor.pk|default:'unassigned' }}">{% endif %}
+          {% for field in comparison_search_form %}{{ field.as_hidden }}{% endfor %}
+          <button>Compare across visits</button>
+        </form>
+      </div>
+      {% for visit in group.visits %}<article class="records-visit">
+        <div class="records-visit-head">
+          <h3>Visit {{ visit.visit_number }} &middot; <span class="tabular muted" style="font-weight: 500;">{{ visit.created_at|date:'d M Y, H:i' }}</span></h3>
+          <form method="post" action="{% clinical_url 'visit_detail' hospital visit.pk %}">
+            {% csrf_token %}
+            {% for field in comparison_search_form %}{{ field.as_hidden }}{% endfor %}
+            <button class="secondary button-sm">View this visit</button>
+          </form>
+        </div>
+        <p class="muted" style="font-size: 0.88rem;">Age at visit: <span class="tabular">{{ visit.details.age }}</span>{% if visit.details.opd_number %} &middot; Aadhar/ABHA ID: <span class="mono">{{ visit.details.opd_number }}</span>{% endif %} &middot; Case year: <span class="tabular">{{ visit.details.case_year }}</span> &middot; Treatment site: {{ visit.treatment_site_name }} &middot; Assistant: {{ visit.details.name_of_assistant|default:"Not recorded" }}</p>
+        {% if visit.details.diagnosis %}<p>{{ visit.details.diagnosis }}</p>{% endif %}
+        <div class="gallery">
+          {% for photo in visit.photos.all %}{% include 'photo_thumbnail.html' with photo=photo visit=visit %}{% empty %}<p class="muted">No photographs for this visit.</p>{% endfor %}
+        </div>
+      </article>{% endfor %}
+    </section>{% endfor %}
+  {% empty %}
+    <div class="empty-state">
+      <strong>No matching visits found</strong>
+      <span>Try adjusting or clearing one of the filters above.</span>
+    </div>
+  {% endfor %}
 </section>{% endif %}
 {% include 'photo_viewer.html' %}
 {% endblock %}
