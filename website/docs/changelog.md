@@ -12,6 +12,21 @@ Historical releases preserve the original deployed code. Use the latest release 
 
 **21 December 2026 — Domain update.** PROGNOS is now available at [prognos.sureshots.in](https://prognos.sureshots.in/). This hosting change retains the v0.8.3 application release and existing workspace records.
 
+## [v0.10.0](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.10.0) - 26 December 2026
+
+- Redesigned the interface with a cohesive calm sage/teal visual system, light/dark/system themes, a sticky header with an inline PROGNOS mark, a focused two-column public hero, and a balanced 2x2 action hub for signed-in users.
+- Replaced dense text lists with structured rows, tabular numerals, and semantic status pills across **Recent visits**, **Find patient records**, **Manage Assistants**, **Manage staff**, **Treatment sites**, **Photo storage**, and workspace directories.
+- Refined the **Before & After** comparison stage, **Visit details**, **Save confirmation**, and mobile capture form checkbox rows; fixed vertical spacing in **Manage hospital administrators** and **Members & access**.
+- Started Google sign-in and workspace application sign-in directly via CSRF-protected POST, removing the redundant intermediate confirmation step.
+- Updated first-time clinic and hospital activation notices to point directly to **Photo storage** with the same Gmail account, and hid **Revoke invitation** on already-expired invitations.
+
+## [v0.9.0](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.9.0) - 26 December 2026
+
+- Completed the v0.9 workspace application preview with temporary, environment-configured manual UPI QR payment collection (rendering EMVCo/BharatQR merchant payloads and `upi://pay` URIs privately as PNG with `no-store`).
+- Allowed applicants to submit their UPI sender name and optional reference/UTR while automated email verification and Razorpay checkout remain paused.
+- Added MFA-protected manual receipt confirmation on **Applications & Payments**, recorded separately from provider-verified payments before granting workspace access.
+- Added helpline contact details on the payment QR page and clarified Gmail storage guidance on **Get PROGNOS**.
+
 ## [v0.9.0-preview.1](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.9.0-preview.1) - 22 December 2026
 
 - A temporary public workspace registration preview introduces Clinic and Hospital pricing, Google applicant sign-in, and application details. Email verification and payment collection are unavailable pending setup. Platform approval requires verified payment.
