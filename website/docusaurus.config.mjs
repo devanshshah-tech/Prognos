@@ -28,6 +28,25 @@ const config = {
         { href: 'https://github.com/devanshshah-tech/Prognos', label: 'GitHub', position: 'right' },
       ],
     },
+    footer: {
+      style: 'light',
+      links: [
+        {
+          title: 'Helpline',
+          items: [
+            { label: 'Email: sureshotsnano@gmail.com', href: 'mailto:sureshotsnano@gmail.com' },
+            { label: 'Call / SMS / WhatsApp: +918460667972', href: 'tel:+918460667972' },
+          ],
+        },
+        {
+          title: 'PROGNOS',
+          items: [
+            { label: 'Open PROGNOS', href: 'https://prognos.sureshots.in/' },
+            { label: 'Changelog', to: '/changelog/' },
+          ],
+        },
+      ],
+    },
   },
 };
 

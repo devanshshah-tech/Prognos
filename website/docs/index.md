@@ -23,3 +23,8 @@ PROGNOS helps hospital teams document visits with patient consent and review cli
 | **How-to guides** | [Set up an authenticator](./how-to/set-up-an-authenticator.md), [manage staff](./how-to/manage-staff.md), [connect Drive](./how-to/connect-drive.md), [capture a visit](./how-to/capture-a-visit.md), or [review and share visits](./how-to/review-and-share.md). |
 | **Reference** | Look up [roles and permissions](./reference/roles.md) or [record review controls](./reference/review-controls.md). |
 | **Tutorials** | [Set up a new hospital](./tutorials/onboard-hospital-administrator.md), [doctors and assistants](./tutorials/doctor-and-assistant.md), [accept your first invitation](./tutorials/accept-an-invitation.md), or [review a practice case](./tutorials/review-a-practice-case.md). |
+
+## Need help?
+
+- **Email:** [sureshotsnano@gmail.com](mailto:sureshotsnano@gmail.com)
+- **Call / SMS / WhatsApp:** [+918460667972](tel:+918460667972)
