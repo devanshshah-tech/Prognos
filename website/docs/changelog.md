@@ -12,6 +12,14 @@ Historical releases preserve the original deployed code. Use the latest release 
 
 **21 December 2026 — Domain update.** PROGNOS is now available at [prognos.sureshots.in](https://prognos.sureshots.in/). This hosting change retains the v0.8.3 application release and existing workspace records.
 
+## [v0.10.1](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.10.1) - 27 December 2026
+
+- Deleting a workspace now marks its memberships **Closed** and releases empty Drive connections (workspaces with zero patients and zero visits) so the same Google account is not locked out of future workspaces.
+- Prevented creating a workspace or inviting an owner whose Google account already stores photos for another workspace, and added clearer Google Drive OAuth callback error messages.
+- Added an explicit authenticator-app reminder on **Upgrade to hospital**, replaced plain-text `409` invitation conflict responses with a themed page, and simplified the direct Google sign-in fallback page into a centered card.
+- Locked the selected plan type after manual UPI payment details are submitted, removed the bank name from applicant payment help text, and added **Flag mismatch** for MFA-authenticated platform administrators.
+- Hid the redundant **Location** dropdown on the legacy **Find patient records** form while keeping historical case namespaces distinct.
+
 ## [v0.10.0](https://github.com/devanshshah-tech/Prognos/releases/tag/v0.10.0) - 26 December 2026
 
 - Redesigned the interface with a cohesive calm sage/teal visual system, light/dark/system themes, a sticky header with an inline PROGNOS mark, a focused two-column public hero, and a balanced 2x2 action hub for signed-in users.
