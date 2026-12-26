@@ -112,7 +112,7 @@
                 <span class="tabular">{{ invite.expires_at|date:"j M Y, H:i T" }}</span>
               </div>
             </div>
-            {% if hospital.active %}
+            {% if hospital.active and invite.expires_at > now %}
               <div class="list-row-actions">
                 <form method="post">{% csrf_token %}<input type="hidden" name="action" value="revoke_invitation"><input type="hidden" name="invitation_id" value="{{ invite.pk }}"><button class="secondary button-sm">Revoke invitation</button></form>
               </div>

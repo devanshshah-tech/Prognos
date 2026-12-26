@@ -290,7 +290,7 @@ def platform_member_groups(hospital):
             status = 'Revoked' if invite.revoked_at else 'Expired' if invite.expires_at <= now else 'Invited'
             rows.append({'email': invite.email, 'role': invite.role_label,
                          'status': status, 'expires': invite.expires_at,
-                         'invitation_id': invite.pk if not invite.revoked_at and invite.role != ROLES.OWNER else None})
+                         'invitation_id': invite.pk if not invite.revoked_at and invite.expires_at > now and invite.role != ROLES.OWNER else None})
         if ROLES.ASSISTANT in roles and hospital.legacy_capture_location == ANAND:
             for grant in AssistantAccess.objects.order_by('email'):
                 status = ('Revoked' if grant.revoked else 'Expired' if grant.expires_at <= now
