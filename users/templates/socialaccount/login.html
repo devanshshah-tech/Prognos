@@ -1,31 +1,25 @@
 ﻿{% extends 'base_entrance.html' %}
 {% block title %}Sign in | {{ app_name }}{% endblock %}
 {% block content %}
-<section class="signin-layout" aria-labelledby="signin-title">
-  <div class="signin-intro">
-    <h1 id="signin-title">{% if process == 'connect' %}Connect to{% else %}Sign in to{% endif %} {{ app_name }}</h1>
-    <p class="signin-description">A dedicated workspace for patient visits, clinical photographs and follow-up care.</p>
-    <div class="signin-feature"><span aria-hidden="true">01</span><div><h2>Document each visit</h2><p>Capture patient photographs with consent and keep visits together.</p></div></div>
-    <div class="signin-feature"><span aria-hidden="true">02</span><div><h2>Follow progress over time</h2><p>Authorized doctors can review records and compare photographs.</p></div></div>
+<section class="card signin-card" aria-labelledby="signin-title" style="max-width: 28rem; margin: 2.5rem auto;">
+  <p class="eyebrow">Your clinical workspace</p>
+  {% if process == 'connect' %}
+    <h1 id="signin-title" style="font-size: 1.65rem;">Connect your account</h1>
+    <p class="muted">Connect your authorized {{ provider.name }} account to this workspace.</p>
+  {% else %}
+    <h1 id="signin-title" style="font-size: 1.65rem;">Sign in to {{ app_name }}</h1>
+    <p class="muted">Sign in with the Google account your administrator has approved.</p>
+  {% endif %}
+  <form method="post" class="signin-form">
+    {% csrf_token %}
+    <button type="submit" class="google-signin"><span class="google-letter" aria-hidden="true">G</span>Continue with {{ provider.name }}</button>
+  </form>
+  <p class="signin-account-hint">Have more than one Google account? Choose your approved hospital or assistant account on the next screen.</p>
+  <div class="signin-help">
+    <h3>Need access?</h3>
+    <p>Ask your administrator to check your invitation or access dates.</p>
   </div>
-  <div class="card signin-card">
-    <span class="signin-mark" aria-hidden="true">+</span>
-    <p class="eyebrow">Your clinical workspace</p>
-    {% if process == 'connect' %}
-      <h2>Connect your account</h2>
-      <p>Connect your authorized {{ provider.name }} account to this workspace.</p>
-    {% else %}
-      <h2>Welcome back</h2>
-      <p>Sign in with the Google account your administrator has approved.</p>
-    {% endif %}
-    <form method="post" class="signin-form">
-      {% csrf_token %}
-      <button type="submit" class="google-signin"><span class="google-letter" aria-hidden="true">G</span>Continue with {{ provider.name }}</button>
-    </form>
-    <p class="signin-account-hint">Have more than one Google account? Choose your approved hospital or assistant account on the next screen.</p>
-    <div class="signin-help"><h3>Need access?</h3><p>Ask your administrator to check your invitation or access dates.</p></div>
-    <p class="signin-privacy">For authorized hospital personnel. Patient records and photographs are available only according to your assigned access.</p>
-    <a class="signin-back" href="{% url 'index' %}">Back to home</a>
-  </div>
+  <p class="signin-privacy">For authorized hospital personnel. Patient records and photographs are available only according to your assigned access.</p>
+  <a class="signin-back" href="{% url 'index' %}">Back to home</a>
 </section>
 {% endblock %}
