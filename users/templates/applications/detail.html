@@ -42,6 +42,7 @@
         {% endif %}
         {% if application.manual_payment_submitted_at %}
           <p class="notice">Payment details submitted for <strong>{{ application.manual_payment_sender_name }}</strong>{% if application.manual_payment_reference %} (Ref: <span class="mono">{{ application.manual_payment_reference }}</span>){% endif %}. A platform administrator will verify receipt before granting access.</p>
+          <p class="helptext">Plan type cannot be changed after submitting payment details. If you paid for a different plan, contact the helpline below.</p>
         {% endif %}
         <div class="card-subtle" style="margin-top: 1rem;">
           <p style="margin-bottom: 0.65rem;"><strong>After paying, submit your sender name for manual verification:</strong></p>

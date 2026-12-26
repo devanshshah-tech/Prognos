@@ -47,6 +47,10 @@
             </p>
             <button class="secondary button-sm">Confirm payment received</button>
           </form>
+          <form method="post" action="{% url 'reset_manual_application_payment' application.pk %}" style="margin: 0; align-self: flex-end;">
+            {% csrf_token %}
+            <button class="secondary button-sm">Flag mismatch</button>
+          </form>
         {% endif %}
         {% if application.can_grant_access %}
           <form method="post" action="{% url 'grant_application_access' application.pk %}">{% csrf_token %}<button>Grant Access</button></form>

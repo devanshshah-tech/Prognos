@@ -411,3 +411,42 @@ class ApplicationTests(TestCase):
             self.assertEqual(qr_resp.status_code, 200)
             self.assertEqual(qr_resp['Content-Type'], 'image/png')
             self.assertTrue(qr_resp.content.startswith(b'\x89PNG\r\n\x1a\n'))
+
+    def test_manual_payment_locks_plan_type_and_supports_flag_mismatch(self):
+        applicant = self.user('mismatch-applicant')
+        operator = self.user('mismatch-operator', mfa=True)
+        PlatformAdministrator.objects.create(email=operator.email, google_subject='subject-mismatch-operator')
+        client = self.login(applicant)
+        application = self.create_application(client, 'clinic')
+        detail = reverse('workspace_application', args=[application.pk])
+        reset_url = reverse('reset_manual_application_payment', args=[application.pk])
+        with override_settings(MANUAL_UPI_QR_ENABLED=True, MANUAL_UPI_UPI_URI='upi://pay?pa=synthetic@upi&cu=INR'):
+            self.assertRedirects(
+                client.post(detail, {'action': 'submit_manual_payment', 'sender_name': 'Wrong Name', 'reference': 'BADUTR'}),
+                detail,
+            )
+            # Switching Clinic -> Hospital after submission is blocked.
+            resp = client.post(detail, {
+                'action': 'edit',
+                'first_name': application.first_name,
+                'last_name': application.last_name,
+                'workspace_type': 'hospital',
+                'workspace_name': application.workspace_name,
+                'city': application.city,
+                'contact_number': '',
+            })
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, 'cannot be changed after submitting payment details')
+            application.refresh_from_db()
+            self.assertEqual(application.workspace_type, 'clinic')
+            self.assertEqual(application.amount_paise, 199900)
+
+            # Non-admin and non-MFA cannot flag mismatch.
+            self.assertEqual(client.post(reset_url).status_code, 403)
+            self.assertEqual(self.login(operator).post(reset_url).status_code, 403)
+
+            # MFA platform admin flags mismatch -> clears submitted timestamp for resubmission.
+            platform = self.login(operator, mfa=True)
+            self.assertRedirects(platform.post(reset_url), reverse('platform_applications'))
+            application.refresh_from_db()
+            self.assertIsNone(application.manual_payment_submitted_at)

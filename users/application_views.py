@@ -328,8 +328,15 @@ def application_detail(request, application_id):
             if action == 'edit':
                 if application.manual_payment_verified:
                     return HttpResponseBadRequest('Application details cannot be changed after payment verification.')
+                original_workspace_type = application.workspace_type
                 edit_form = ApplicationForm(request.POST, instance=application)
                 if not edit_form.is_valid():
+                    return render_detail()
+                if application.manual_payment_submitted_at and edit_form.cleaned_data['workspace_type'] != original_workspace_type:
+                    edit_form.add_error(
+                        'workspace_type',
+                        'The plan type cannot be changed after submitting payment details. Contact the helpline if you paid for a different plan.',
+                    )
                     return render_detail()
                 application = edit_form.save(commit=False)
                 application.amount_paise = PRICE_PAISE[application.workspace_type]
@@ -432,6 +439,29 @@ def verify_manual_application_payment(request, application_id):
         application.save(update_fields=['manual_payment_verified_at', 'manual_payment_verified_by'])
         audit(request, 'workspace_application_manual_payment_verified', object_id=application.pk)
     messages.success(request, 'Manual payment verified. You can now grant access.')
+    return redirect('platform_applications')
+
+
+@login_required
+@require_POST
+def reset_manual_application_payment(request, application_id):
+    require_applications_enabled()
+    if not manual_qr_enabled():
+        raise Http404
+    if not is_platform_admin(request):
+        raise PermissionDenied
+    if response := mfa_required(request):
+        return response
+    with transaction.atomic():
+        application = get_object_or_404(WorkspaceApplication.objects.select_for_update(), pk=application_id)
+        if application.approved_invitation_id or application.manual_payment_verified:
+            return redirect('platform_applications')
+        if not application.manual_payment_submitted_at:
+            return redirect('platform_applications')
+        application.manual_payment_submitted_at = None
+        application.save(update_fields=['manual_payment_submitted_at'])
+        audit(request, 'workspace_application_manual_payment_rejected', object_id=application.pk)
+    messages.info(request, 'Payment submission cleared. Ask the applicant to verify and resubmit their sender details.')
     return redirect('platform_applications')
 
 
