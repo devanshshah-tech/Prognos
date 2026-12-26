@@ -3,38 +3,48 @@
 {% block title %}Manage Assistants{% endblock %}
 {% block content %}
 <section class="card">
-  <h1>Manage assistant access</h1>
+  <div class="records-heading">
+    <div>
+      <p class="eyebrow">Access administration</p>
+      <h1>Manage assistant access</h1>
+    </div>
+    {% if hospital %}<a class="button secondary button-sm" href="{% url 'hospital_home' hospital.pk %}">Back to workspace</a>{% else %}<a class="button secondary button-sm" href="{% url 'index' %}">Back to home</a>{% endif %}
+  </div>
   {% if hospital and legacy_available %}
     <nav class="actions" aria-label="Access type">
-      <a class="button{% if not legacy %} secondary{% endif %}" href="{% url 'hospital_assistant_access' hospital.pk %}?scope=legacy"{% if legacy %} aria-current="page"{% endif %}>Original capture grants</a>
-      <a class="button{% if legacy %} secondary{% endif %}" href="{% url 'hospital_assistant_access' hospital.pk %}"{% if not legacy %} aria-current="page"{% endif %}>Workspace assistants</a>
+      <a class="button button-sm{% if not legacy %} secondary{% endif %}" href="{% url 'hospital_assistant_access' hospital.pk %}?scope=legacy"{% if legacy %} aria-current="page"{% endif %}>Original capture grants</a>
+      <a class="button button-sm{% if legacy %} secondary{% endif %}" href="{% url 'hospital_assistant_access' hospital.pk %}"{% if not legacy %} aria-current="page"{% endif %}>Workspace assistants</a>
     </nav>
-    <p>If an assistant has both types of access, revoke each grant in its corresponding view.</p>
+    <p class="helptext">If an assistant has both types of access, revoke each grant in its corresponding view.</p>
   {% endif %}
   {% if can_invite %}
-    <h2>Invite assistants</h2>
-    <p>Paste an email column from Excel or a list of addresses. Existing access is kept.</p>
-    {% if legacy %}
-      <p>New grants last one calendar year. Assistants can sign in with their authorized Google account.</p>
-    {% else %}
-      <p>Invitations are valid for seven days. Once accepted, assistants have submission access for 365 days.</p>
-    {% endif %}
-    <form method="post" action="{{ access_url }}">{% csrf_token %}
-      <input type="hidden" name="action" value="invite">
-      {{ invite_form.as_p }}
-      <button>Invite assistants</button>
-    </form>
+    <div class="card-subtle" style="margin-top: 1rem;">
+      <h2 style="margin-bottom: 0.35rem;">Invite assistants</h2>
+      <p class="muted" style="font-size: 0.92rem; margin-bottom: 0.25rem;">Paste an email column from Excel or a list of addresses. Existing access is kept.</p>
+      {% if legacy %}
+        <p class="muted" style="font-size: 0.9rem;">New grants last one calendar year. Assistants can sign in with their authorized Google account.</p>
+      {% else %}
+        <p class="muted" style="font-size: 0.9rem;">Invitations are valid for seven days. Once accepted, assistants have submission access for 365 days.</p>
+      {% endif %}
+      <form method="post" action="{{ access_url }}">{% csrf_token %}
+        <input type="hidden" name="action" value="invite">
+        {{ invite_form.as_p }}
+        <button>Invite assistants</button>
+      </form>
+    </div>
   {% endif %}
 </section>
 <section class="card">
-  <h2>Assistant access</h2>
-  {% if batches %}<form method="get" class="actions">
-    {% if legacy and hospital %}<input type="hidden" name="scope" value="legacy">{% endif %}
-    <label for="batch-filter">Filter by batch</label>
-    <select id="batch-filter" name="batch"><option value="">All batches</option>
-      {% for batch in batches %}<option value="{{ batch }}"{% if batch == selected_batch %} selected{% endif %}>{{ batch }}</option>{% endfor %}
-    </select><button class="secondary">Apply filter</button>
-  </form>{% endif %}
+  <div class="card-header">
+    <h2>Assistant access</h2>
+    {% if batches %}<form method="get" class="actions" style="margin: 0;">
+      {% if legacy and hospital %}<input type="hidden" name="scope" value="legacy">{% endif %}
+      <label for="batch-filter" style="margin: 0; font-size: 0.85rem;">Batch</label>
+      <select id="batch-filter" name="batch" style="width: auto; min-height: 36px; padding-block: 0.25rem;"><option value="">All batches</option>
+        {% for batch in batches %}<option value="{{ batch }}"{% if batch == selected_batch %} selected{% endif %}>{{ batch }}</option>{% endfor %}
+      </select><button class="secondary button-sm">Apply filter</button>
+    </form>{% endif %}
+  </div>
   <form method="post" action="{{ access_url }}">{% csrf_token %}
     <input type="hidden" name="action" value="revoke">
     {{ revoke_form.non_field_errors }}
@@ -47,46 +57,51 @@
             {% for grant in grants %}
               <tr>
                 <td>{% if not grant.revoked %}<input type="checkbox" name="grants" value="{{ grant.pk }}" aria-label="Select {{ grant.email }}"{% if grant.pk|stringformat:"s" in revoke_form.grants.value %} checked{% endif %}>{% endif %}</td>
-                <td>{{ grant.email }}</td><td>{{ grant.batch }}</td>
-                <td>{% if grant.revoked %}Revoked{% elif grant.expires_at <= now %}Expired{% elif grant.starts_at > now %}Scheduled{% else %}Active{% endif %}</td>
-                <td>{{ grant.expires_at|date:'d M Y, H:i' }}</td>
+                <td>{{ grant.email }}</td>
+                <td class="mono">{{ grant.batch }}</td>
+                <td>{% if grant.revoked %}<span class="status-pill is-danger">Revoked</span>{% elif grant.expires_at <= now %}<span class="status-pill is-warning">Expired</span>{% elif grant.starts_at > now %}<span class="status-pill is-info">Scheduled</span>{% else %}<span class="status-pill is-active">Active</span>{% endif %}</td>
+                <td class="tabular">{{ grant.expires_at|date:'d M Y, H:i' }}</td>
                 <td>{% if hospital %}<a href="{% url 'hospital_legacy_grant_edit' hospital.pk grant.pk %}">Manage</a>{% else %}<a href="{% url 'legacy_grant_edit' grant.pk %}">Manage</a>{% endif %}</td>
               </tr>
-            {% empty %}<tr><td colspan="6">No assistant access grants.</td></tr>{% endfor %}
+            {% empty %}<tr><td colspan="6" class="muted" style="text-align: center; padding: 1.5rem;">No assistant access grants.</td></tr>{% endfor %}
           {% else %}
             {% for person in members %}
               <tr>
                 <td>{% if person.active %}<input type="checkbox" name="members" value="{{ person.pk }}" aria-label="Select {{ person.user.email }}"{% if person.pk|stringformat:"s" in revoke_form.members.value %} checked{% endif %}>{% endif %}</td>
-                <td>{{ person.user.email }}</td><td>{{ person.assistant_batch|default:'—' }}</td>
-                <td>{% if not person.active %}Suspended{% elif person.capture_expires_at <= now %}Expired{% else %}Active{% endif %}</td>
-                <td>{{ person.capture_expires_at|date:'d M Y, H:i' }}</td>
+                <td>{{ person.user.email }}</td>
+                <td class="mono">{{ person.assistant_batch|default:'—' }}</td>
+                <td>{% if not person.active %}<span class="status-pill is-warning">Suspended</span>{% elif person.capture_expires_at <= now %}<span class="status-pill is-danger">Expired</span>{% else %}<span class="status-pill is-active">Active</span>{% endif %}</td>
+                <td class="tabular">{{ person.capture_expires_at|date:'d M Y, H:i' }}</td>
                 <td><a href="{% url 'hospital_staff_edit' hospital.pk person.pk %}">Manage</a></td>
               </tr>
-            {% empty %}<tr><td colspan="6">No assistant memberships.</td></tr>{% endfor %}
+            {% empty %}<tr><td colspan="6" class="muted" style="text-align: center; padding: 1.5rem;">No assistant memberships.</td></tr>{% endfor %}
           {% endif %}
         </tbody>
       </table>
     </div>
     {% if not legacy %}
-      <h2>Invitations</h2>
+      <div class="section-heading">
+        <h2>Invitations</h2>
+      </div>
       <div class="access-table-wrap">
         <table class="access-table">
           <thead><tr><th scope="col"><input type="checkbox" data-select-access="invitations" aria-label="Select all displayed invitations"></th><th scope="col">Email address</th><th scope="col">Batch</th><th scope="col">Status</th><th scope="col">Invitation expires</th></tr></thead>
           <tbody>
             {% for invitation in invitations %}
               <tr><td>{% if not invitation.revoked_at and invitation.expires_at > now %}<input type="checkbox" name="invitations" value="{{ invitation.pk }}" aria-label="Select {{ invitation.email }} invitation"{% if invitation.pk|stringformat:"s" in revoke_form.invitations.value %} checked{% endif %}>{% endif %}</td>
-                <td>{{ invitation.email }}</td><td>{{ invitation.assistant_batch|default:'—' }}</td>
-                <td>{% if invitation.revoked_at %}Revoked{% elif invitation.expires_at <= now %}Expired{% else %}Pending{% endif %}</td>
-                <td>{{ invitation.expires_at|date:'d M Y, H:i' }}</td></tr>
-            {% empty %}<tr><td colspan="5">No invitations.</td></tr>{% endfor %}
+                <td>{{ invitation.email }}</td>
+                <td class="mono">{{ invitation.assistant_batch|default:'—' }}</td>
+                <td>{% if invitation.revoked_at %}<span class="status-pill is-danger">Revoked</span>{% elif invitation.expires_at <= now %}<span class="status-pill is-warning">Expired</span>{% else %}<span class="status-pill is-info">Pending</span>{% endif %}</td>
+                <td class="tabular">{{ invitation.expires_at|date:'d M Y, H:i' }}</td></tr>
+            {% empty %}<tr><td colspan="5" class="muted" style="text-align: center; padding: 1.5rem;">No invitations.</td></tr>{% endfor %}
           </tbody>
         </table>
       </div>
     {% endif %}
     <fieldset class="access-actions"><legend>Revoke selected access</legend>
-      <p>Selected grants, memberships or pending invitations will lose access immediately.</p>
+      <p class="muted" style="font-size: 0.9rem;">Selected grants, memberships or pending invitations will lose access immediately.</p>
       {{ revoke_form.reason.as_field_group }}
-      <button class="secondary">Revoke selected</button>
+      <button class="secondary" style="margin-top: 0.6rem;">Revoke selected</button>
     </fieldset>
   </form>
 </section>

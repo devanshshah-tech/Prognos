@@ -2,17 +2,45 @@
 {% block title %}Manage hospitals and clinics{% endblock %}
 {% block content %}
 <section class="card">
-  <h1>Manage hospitals and clinics</h1>
-  <a href="{% url 'index' %}">Back to home</a>
-  <h2>Add a workspace</h2>
-  <form method="post">{% csrf_token %}{{ form.as_p }}<button>Create workspace and invite</button></form>
+  <div class="records-heading">
+    <div>
+      <p class="eyebrow">Platform</p>
+      <h1>Manage hospitals and clinics</h1>
+    </div>
+    <a class="button secondary button-sm" href="{% url 'index' %}">Back to home</a>
+  </div>
+  <div class="card-subtle">
+    <h2 style="margin-bottom: 0.65rem;">Add a workspace</h2>
+    <form method="post" class="records-filters" style="border-top: 0; padding-top: 0;">{% csrf_token %}{{ form.as_p }}<button>Create workspace and invite</button></form>
+  </div>
 </section>
 <section class="card">
-  <h2>Workspaces</h2>
-  {% for hospital in hospitals %}
-    <p>{% if hospital.active %}<a href="{% url 'hospital_home' hospital.pk %}">{{ hospital.name }}</a>{% else %}{{ hospital.name }}{% endif %}
-      &middot; {{ hospital.get_workspace_type_display }} &middot; {{ hospital.status_label }}
-      <a href="{% url 'platform_hospital_access' hospital.pk %}">Manage workspace</a></p>
-  {% empty %}<p>No workspaces have been added.</p>{% endfor %}
+  <div class="card-header">
+    <h2>Workspaces</h2>
+  </div>
+  {% if hospitals %}
+    <div class="list-rows">
+      {% for hospital in hospitals %}
+        <div class="list-row">
+          <div class="list-row-main">
+            <div class="list-row-title">
+              {% if hospital.active %}<a href="{% url 'hospital_home' hospital.pk %}">{{ hospital.name }}</a>{% else %}<span>{{ hospital.name }}</span>{% endif %}
+              <span class="status-pill is-plain">{{ hospital.get_workspace_type_display }}</span>
+              <span class="status-pill {% if hospital.deleted_at %}is-danger{% elif hospital.active %}is-active{% else %}is-warning{% endif %}">{{ hospital.status_label }}</span>
+            </div>
+          </div>
+          <div class="list-row-actions">
+            {% if hospital.active %}<a class="button secondary button-sm" href="{% url 'hospital_home' hospital.pk %}">Open</a>{% endif %}
+            <a class="button secondary button-sm" href="{% url 'platform_hospital_access' hospital.pk %}">Manage workspace</a>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <strong>No workspaces yet</strong>
+      <span>Create a hospital or clinic workspace above to send the first owner invitation.</span>
+    </div>
+  {% endif %}
 </section>
 {% endblock %}

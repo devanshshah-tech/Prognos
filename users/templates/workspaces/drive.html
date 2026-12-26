@@ -2,61 +2,79 @@
 {% block title %}Photo storage{% endblock %}
 {% block content %}
 <section class="card">
-  <h1>Photo storage</h1>
+  <div class="records-heading">
+    <div>
+      <p class="eyebrow">{{ hospital.name }}</p>
+      <h1>Photo storage</h1>
+    </div>
+    <a class="button secondary button-sm" href="{% url 'hospital_home' hospital.pk %}">Back to workspace</a>
+  </div>
   {% if hospital.legacy_drive_authorized %}
-    <p><strong>{% if original_connection.state == 'reconnect' %}Google Drive needs reconnection{% else %}Google Drive is authorized{% endif %}</strong> for this hospital&rsquo;s existing patient records.</p>
-    {% if original_storage_email %}<p>Existing storage Google account &middot; {{ original_storage_email }}</p>{% endif %}
-    {% if uses_original_storage %}
-      <p>This hospital uses its existing Google Drive connection for patient photographs.</p>
-      {% if original_connection %}<p><strong>{{ original_connection.get_state_display }}</strong></p>{% endif %}
-      <p>Reconnect using the original storage Google account. Existing folders and photographs are retained.</p>
-      {% if can_reconnect_original and drive_configured %}
-        <form method="post" action="{% url 'begin_drive_connection' hospital.pk %}">
-          {% csrf_token %}<input type="hidden" name="kind" value="original">
-          <button{% if original_connection.state != 'reconnect' %} class="secondary"{% endif %}>Reconnect Google Drive</button>
-        </form>
-      {% elif original_storage_email %}
-        <p>Sign in with the original storage Google account to reconnect. {% if not drive_configured %}Workspace OAuth setup is unavailable.{% endif %}</p>
+    <div class="card-subtle" style="margin-bottom: 1rem;">
+      <p style="margin-bottom: 0.5rem;">
+        <span class="status-pill {% if original_connection.state == 'reconnect' %}is-warning{% else %}is-active{% endif %}">{% if original_connection.state == 'reconnect' %}Reconnect required{% else %}Authorized{% endif %}</span>
+        <strong>{% if original_connection.state == 'reconnect' %}Google Drive needs reconnection{% else %}Google Drive is authorized{% endif %}</strong> for this hospital&rsquo;s existing patient records.
+      </p>
+      {% if original_storage_email %}<p class="muted" style="font-size: 0.9rem;">Existing storage Google account &middot; {{ original_storage_email }}</p>{% endif %}
+      {% if uses_original_storage %}
+        <p>This hospital uses its existing Google Drive connection for patient photographs.</p>
+        {% if original_connection %}<p><strong>{{ original_connection.get_state_display }}</strong></p>{% endif %}
+        <p class="muted" style="font-size: 0.9rem;">Reconnect using the original storage Google account. Existing folders and photographs are retained.</p>
+        {% if can_reconnect_original and drive_configured %}
+          <form method="post" action="{% url 'begin_drive_connection' hospital.pk %}" style="margin-top: 0.75rem;">
+            {% csrf_token %}<input type="hidden" name="kind" value="original">
+            <button{% if original_connection.state != 'reconnect' %} class="secondary"{% endif %}>Reconnect Google Drive</button>
+          </form>
+        {% elif original_storage_email %}
+          <p class="muted">Sign in with the original storage Google account to reconnect. {% if not drive_configured %}Workspace OAuth setup is unavailable.{% endif %}</p>
+        {% else %}
+          <p class="muted">The original storage account must be configured before browser reconnection is available.</p>
+        {% endif %}
       {% else %}
-        <p>The original storage account must be configured before browser reconnection is available.</p>
+        <p class="muted">Existing-record authorization is managed centrally. Workspace uploads use a separate connection.</p>
       {% endif %}
-    {% else %}
-      <p>Existing-record authorization is managed centrally. Workspace uploads use a separate connection.</p>
-    {% endif %}
+    </div>
   {% endif %}
   {% if connection %}
-    {% if hospital.legacy_drive_authorized %}<h2>Workspace Google Drive</h2>{% endif %}
-    <p><strong>{{ connection.get_state_display }}</strong></p>
-    <p>Storage Google account &middot; {{ connection.owner_email }}</p>
-    {% if connection.state == 'reconnect' %}
-      <p class="notice">Reconnect Google Drive to restore access to workspace photographs and resume uploads.</p>
-    {% endif %}
-    {% if not can_reconnect %}
-      <p>The connected Google account must be used to reconnect this storage.</p>
-    {% elif drive_configured %}
-      <form method="post" action="{% url 'begin_drive_connection' hospital.pk %}">
-        {% csrf_token %}
-        <button{% if connection.state == 'connected' %} class="secondary"{% endif %}>Reconnect Google Drive</button>
-      </form>
-      {% if connection.state == 'connected' %}<p class="helptext">Use reconnection if you need to renew Google Drive authorization.</p>{% endif %}
-    {% else %}
-      <p>Workspace OAuth is not configured. Reconnection is currently unavailable.</p>
-    {% endif %}
+    <div class="card-subtle">
+      {% if hospital.legacy_drive_authorized %}<h2 style="margin-bottom: 0.5rem;">Workspace Google Drive</h2>{% endif %}
+      <p style="margin-bottom: 0.4rem;">
+        <span class="status-pill {% if connection.state == 'connected' %}is-active{% elif connection.state == 'reconnect' %}is-warning{% endif %}"><strong>{{ connection.get_state_display }}</strong></span>
+      </p>
+      <p class="muted" style="font-size: 0.92rem;">Storage Google account &middot; {{ connection.owner_email }}</p>
+      {% if connection.state == 'reconnect' %}
+        <p class="notice notice-warning">Reconnect Google Drive to restore access to workspace photographs and resume uploads.</p>
+      {% endif %}
+      {% if not can_reconnect %}
+        <p class="muted">The connected Google account must be used to reconnect this storage.</p>
+      {% elif drive_configured %}
+        <form method="post" action="{% url 'begin_drive_connection' hospital.pk %}" style="margin-top: 0.75rem;">
+          {% csrf_token %}
+          <button{% if connection.state == 'connected' %} class="secondary"{% endif %}>Reconnect Google Drive</button>
+        </form>
+        {% if connection.state == 'connected' %}<p class="helptext">Use reconnection if you need to renew Google Drive authorization.</p>{% endif %}
+      {% else %}
+        <p class="muted">Workspace OAuth is not configured. Reconnection is currently unavailable.</p>
+      {% endif %}
+    </div>
   {% elif not uses_original_storage %}
-    {% if hospital.legacy_drive_authorized %}
-      <h2>Workspace Google Drive</h2>
-      <p>Separate workspace Drive is not connected.</p>
-    {% else %}
-      <p>Google Drive has not been authorized for this workspace.</p>
-    {% endif %}
-    {% if drive_configured %}
-      <form method="post" action="{% url 'begin_drive_connection' hospital.pk %}">
-        {% csrf_token %}
-        <button>Connect Google Drive</button>
-      </form>
-    {% else %}
-      <p>Workspace OAuth is not configured. Connection setup is currently unavailable.</p>
-    {% endif %}
+    <div class="card-subtle">
+      {% if hospital.legacy_drive_authorized %}
+        <h2>Workspace Google Drive</h2>
+        <p>Separate workspace Drive is not connected.</p>
+      {% else %}
+        <p><span class="status-pill is-warning is-plain">Not connected</span></p>
+        <p>Google Drive has not been authorized for this workspace.</p>
+      {% endif %}
+      {% if drive_configured %}
+        <form method="post" action="{% url 'begin_drive_connection' hospital.pk %}" style="margin-top: 0.75rem;">
+          {% csrf_token %}
+          <button>Connect Google Drive</button>
+        </form>
+      {% else %}
+        <p class="muted">Workspace OAuth is not configured. Connection setup is currently unavailable.</p>
+      {% endif %}
+    </div>
   {% endif %}
 </section>
 {% endblock %}

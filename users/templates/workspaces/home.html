@@ -2,33 +2,87 @@
 {% block title %}{{ hospital.name }}{% endblock %}
 {% block content %}
 <section class="card">
-  <h1>{{ hospital.name }}</h1>
-  {% if from_platform and can_review_visits %}<p>Read-only clinical access</p>{% endif %}
-  {% if manage_staff and not clinic_owner %}<a href="{% url 'index' %}">Back to home</a>{% endif %}
-  {% if clinic_owner and not clinical_ready %}<p class="notice">Connect Google Drive to activate your clinical tools.</p>{% endif %}
-  <div class="actions">
-    {% if from_platform %}<a class="button secondary" href="{% url 'platform_hospitals' %}">Back to manage hospitals and clinics</a>
-    <a class="button secondary" href="{% url 'platform_hospital_access' hospital.pk %}#administrators">{% if hospital.is_clinic %}Manage clinic doctor{% else %}Manage hospital administrators{% endif %}</a>{% endif %}
-    {% if choose_hospital %}<a class="button secondary" href="{% url 'workspace_list' %}">Choose workspace</a>
-    {% elif hospital_invitations %}<a class="button secondary" href="{% url 'workspace_list' %}">Workspace invitations</a>{% endif %}
+  <div class="records-heading">
+    <div>
+      <p class="eyebrow">{{ hospital.get_workspace_type_display }} workspace</p>
+      <h1>{{ hospital.name }}</h1>
+      {% if from_platform and can_review_visits %}<span class="status-pill is-info is-plain">Read-only clinical access</span>{% endif %}
+    </div>
+    <div class="actions" style="margin: 0;">
+      {% if manage_staff and not clinic_owner %}<a class="button secondary button-sm" href="{% url 'index' %}">Back to home</a>{% endif %}
+      {% if from_platform %}<a class="button secondary button-sm" href="{% url 'platform_hospitals' %}">Back to manage hospitals and clinics</a>{% endif %}
+      {% if choose_hospital %}<a class="button secondary button-sm" href="{% url 'workspace_list' %}">Choose workspace</a>
+      {% elif hospital_invitations %}<a class="button secondary button-sm" href="{% url 'workspace_list' %}">Workspace invitations</a>{% endif %}
+    </div>
+  </div>
+
+  {% if clinic_owner and not clinical_ready %}
+    <p class="notice notice-warning">Connect Google Drive to activate your clinical tools.</p>
+  {% endif %}
+
+  <div class="action-grid">
     {% if can_capture %}
-      <a class="button" href="{% url 'workspace_submit_patient_details' hospital.pk %}">New patient visit</a>
+      <div class="action-tile is-primary">
+        <div class="action-tile-title"><a href="{% url 'workspace_submit_patient_details' hospital.pk %}">New patient visit</a></div>
+        <p class="action-tile-desc">Record patient details, confirm consent, and capture clinical photographs.</p>
+        <span class="action-tile-cta" aria-hidden="true">Start capture &rarr;</span>
+      </div>
     {% endif %}
     {% if can_review_visits %}
-      <a class="button secondary" href="{% url 'workspace_recent_visits' hospital.pk %}">Recent visits</a>
-      <a class="button" href="{% url 'workspace_doctor_search' hospital.pk %}">Find records and compare photos</a>
+      <div class="action-tile is-primary">
+        <div class="action-tile-title"><a href="{% url 'workspace_doctor_search' hospital.pk %}">Find records and compare photos</a></div>
+        <p class="action-tile-desc">Search cases and compare dated photographs side by side.</p>
+        <span class="action-tile-cta" aria-hidden="true">Search &amp; compare &rarr;</span>
+      </div>
+      <div class="action-tile">
+        <div class="action-tile-title"><a href="{% url 'workspace_recent_visits' hospital.pk %}">Recent visits</a></div>
+        <p class="action-tile-desc">Browse recent submissions across dates and treatment sites.</p>
+        <span class="action-tile-cta" aria-hidden="true">View recent visits &rarr;</span>
+      </div>
+    {% endif %}
+    {% if manage_staff and not clinic_owner %}
+      <div class="action-tile">
+        <div class="action-tile-title"><a href="{% url 'hospital_staff' hospital.pk %}">Manage staff</a></div>
+        <p class="action-tile-desc">Invite doctors, review active members, and manage pending invitations.</p>
+        <span class="action-tile-cta" aria-hidden="true">Manage staff &rarr;</span>
+      </div>
     {% endif %}
     {% if manage_staff %}
-    {% if not clinic_owner %}<a class="button" href="{% url 'hospital_staff' hospital.pk %}">Manage staff</a>{% endif %}
-    <a class="button secondary" href="{% url 'hospital_assistant_access' hospital.pk %}{% if hospital.legacy_capture_location == 'AnandHospital' and user.is_staff and perms.users.change_assistantaccess %}?scope=legacy{% endif %}">Manage Assistants</a>
-    <a class="button secondary" href="{% url 'hospital_events' hospital.pk %}">Treatment sites</a>
+      <div class="action-tile">
+        <div class="action-tile-title"><a href="{% url 'hospital_assistant_access' hospital.pk %}{% if hospital.legacy_capture_location == 'AnandHospital' and user.is_staff and perms.users.change_assistantaccess %}?scope=legacy{% endif %}">Manage Assistants</a></div>
+        <p class="action-tile-desc">Invite assistant batches, review expiry dates, or revoke access.</p>
+        <span class="action-tile-cta" aria-hidden="true">Manage access &rarr;</span>
+      </div>
+      <div class="action-tile">
+        <div class="action-tile-title"><a href="{% url 'hospital_events' hospital.pk %}">Treatment sites</a></div>
+        <p class="action-tile-desc">Configure Peripheral OPDs and Camp sites for this workspace.</p>
+        <span class="action-tile-cta" aria-hidden="true">Manage sites &rarr;</span>
+      </div>
     {% endif %}
     {% if manage_staff and member.role == 'owner' %}
-    <a class="button secondary" href="{% url 'hospital_settings' hospital.pk %}">{% if clinic_owner %}Clinic settings{% else %}Hospital settings{% endif %}</a>
-    <a class="button secondary" href="{% url 'hospital_drive_settings' hospital.pk %}">Photo storage</a>
+      <div class="action-tile">
+        <div class="action-tile-title"><a href="{% url 'hospital_settings' hospital.pk %}">{% if clinic_owner %}Clinic settings{% else %}Hospital settings{% endif %}</a></div>
+        <p class="action-tile-desc">Update workspace preferences, time zone, and default treating doctor.</p>
+        <span class="action-tile-cta" aria-hidden="true">Open settings &rarr;</span>
+      </div>
+      <div class="action-tile">
+        <div class="action-tile-title"><a href="{% url 'hospital_drive_settings' hospital.pk %}">Photo storage</a></div>
+        <p class="action-tile-desc">Check or reconnect the private Google Drive storage account.</p>
+        <span class="action-tile-cta" aria-hidden="true">Manage storage &rarr;</span>
+      </div>
     {% endif %}
-    {% if clinic_authenticator_enrolled %}<a class="button secondary" href="{% url 'mfa_index' %}">Manage sign-in authenticator</a>{% endif %}
   </div>
+
+  {% if from_platform or clinic_authenticator_enrolled %}
+    <div class="actions" style="margin-top: 1.25rem;">
+      {% if from_platform %}
+        <a class="button secondary button-sm" href="{% url 'platform_hospital_access' hospital.pk %}#administrators">{% if hospital.is_clinic %}Manage clinic doctor{% else %}Manage hospital administrators{% endif %}</a>
+      {% endif %}
+      {% if clinic_authenticator_enrolled %}
+        <a class="button secondary button-sm" href="{% url 'mfa_index' %}">Manage sign-in authenticator</a>
+      {% endif %}
+    </div>
+  {% endif %}
 </section>
 {% if from_platform %}{% include 'workspaces/member_groups.html' %}{% endif %}
 {% endblock %}

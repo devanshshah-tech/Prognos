@@ -2,27 +2,85 @@
 {% block title %}Manage staff | {{ hospital.name }}{% endblock %}
 {% block content %}
 <section class="card">
-  <h1>Manage staff</h1>
-  {% if owner %}<p>Default treating doctor: {{ hospital.default_doctor|default:"Unselected" }}. <a href="{% url 'hospital_settings' hospital.pk %}">Change default doctor</a></p>{% endif %}
-  {% if can_set_default %}<form method="post" action="{% url 'set_self_default_doctor' hospital.pk %}">
-    {% csrf_token %}<button class="secondary">Set myself as default treating doctor</button>
-  </form>{% endif %}
-  <form method="post">{% csrf_token %}{{ form.as_p }}<button>Invite doctor</button></form>
-  <p>Ask the recipient to sign in with the invited Google account and accept in Hospital workspaces.</p>
+  <div class="records-heading">
+    <div>
+      <p class="eyebrow">{{ hospital.name }}</p>
+      <h1>Manage staff</h1>
+    </div>
+    <a class="button secondary button-sm" href="{% url 'hospital_home' hospital.pk %}">Back to workspace</a>
+  </div>
+  {% if owner %}
+    <div class="card-subtle" style="margin-bottom: 1rem;">
+      <p style="margin: 0;"><strong>Default treating doctor:</strong> {{ hospital.default_doctor|default:"Unselected" }}. <a href="{% url 'hospital_settings' hospital.pk %}">Change default doctor</a></p>
+      {% if can_set_default %}
+        <form method="post" action="{% url 'set_self_default_doctor' hospital.pk %}" style="margin-top: 0.75rem;">
+          {% csrf_token %}<button class="secondary button-sm">Set myself as default treating doctor</button>
+        </form>
+      {% endif %}
+    </div>
+  {% endif %}
+  <h2 style="margin-top: 0.5rem;">Invite doctor</h2>
+  <form method="post" class="records-filters" style="border-top: 0; padding-top: 0;">{% csrf_token %}{{ form.as_p }}<button>Invite doctor</button></form>
+  <p class="helptext">Ask the recipient to sign in with the invited Google account and accept in Hospital workspaces.</p>
 </section>
 <section class="card">
-  <h2>Staff</h2>
-  {% for person in staff %}
-    <p>{{ person }} &middot; {{ person.get_role_display }} &middot; {{ person.active|yesno:"Active,Suspended" }}
-      <a href="{% url 'hospital_staff_edit' hospital.pk person.pk %}">Manage</a></p>
-  {% empty %}<p>No staff in this list.</p>{% endfor %}
-  <h2>Pending invitations</h2>
-  {% for invitation in invitations %}
-    <form method="post" action="{% url 'revoke_hospital_invitation' hospital.pk invitation.pk %}">
-      {% csrf_token %}
-      <p>{{ invitation.email }} &middot; {{ invitation.get_role_display }}</p>
-      <button class="secondary">Revoke invitation</button>
-    </form>
-  {% empty %}<p>No pending invitations.</p>{% endfor %}
+  <div class="card-header">
+    <h2>Staff</h2>
+  </div>
+  {% if staff %}
+    <div class="list-rows" style="margin-bottom: 1.5rem;">
+      {% for person in staff %}
+        <div class="list-row">
+          <div class="list-row-main">
+            <div class="list-row-title">
+              <span>{{ person }}</span>
+              <span class="status-pill {% if person.active %}is-active{% else %}is-warning{% endif %}">{{ person.active|yesno:"Active,Suspended" }}</span>
+            </div>
+            <div class="list-row-meta">
+              <span>{{ person.get_role_display }}</span>
+            </div>
+          </div>
+          <div class="list-row-actions">
+            <a class="button secondary button-sm" href="{% url 'hospital_staff_edit' hospital.pk person.pk %}">Manage</a>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state" style="margin-bottom: 1.5rem;">
+      <strong>No staff in this list</strong>
+      <span>Invite a doctor above to add them to this workspace.</span>
+    </div>
+  {% endif %}
+  <div class="card-header">
+    <h2>Pending invitations</h2>
+  </div>
+  {% if invitations %}
+    <div class="list-rows">
+      {% for invitation in invitations %}
+        <div class="list-row">
+          <div class="list-row-main">
+            <div class="list-row-title">
+              <span>{{ invitation.email }}</span>
+              <span class="status-pill is-warning">Pending</span>
+            </div>
+            <div class="list-row-meta">
+              <span>{{ invitation.get_role_display }}</span>
+            </div>
+          </div>
+          <div class="list-row-actions">
+            <form method="post" action="{% url 'revoke_hospital_invitation' hospital.pk invitation.pk %}">
+              {% csrf_token %}
+              <button class="secondary button-sm">Revoke invitation</button>
+            </form>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <strong>No pending invitations</strong>
+    </div>
+  {% endif %}
 </section>
 {% endblock %}

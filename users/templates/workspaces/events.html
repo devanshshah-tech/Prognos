@@ -2,19 +2,55 @@
 {% block title %}Treatment sites{% endblock %}
 {% block content %}
 <section class="card">
-  <h1>Treatment sites</h1>
-  <div class="actions">
-    <a class="button" href="{% url 'add_hospital_event' hospital.pk %}">Add treatment site</a>
+  <div class="records-heading">
+    <div>
+      <p class="eyebrow">{{ hospital.name }}</p>
+      <h1>Treatment sites</h1>
+    </div>
+    <div class="actions" style="margin: 0;">
+      <a class="button" href="{% url 'add_hospital_event' hospital.pk %}">Add treatment site</a>
+      <a class="button secondary button-sm" href="{% url 'hospital_home' hospital.pk %}">Back to workspace</a>
+    </div>
   </div>
-  <p>{{ hospital.central_site_label }} &middot; Default</p>
-  {% for event in events %}
-    <p>{{ event.name }} &middot; {% if event.kind == "opd" %}Peripheral OPD{% else %}Camp site{% endif %}</p>
-    {% if event.archived %}<p>Archived</p>{% else %}
-      <a href="{% url 'edit_hospital_event' hospital.pk event.pk %}">Edit</a>
-      <form method="post" action="{% url 'archive_hospital_event' hospital.pk event.pk %}">{% csrf_token %}
-        <button class="secondary">Archive</button>
-      </form>
-    {% endif %}
-  {% empty %}<p>No additional treatment sites yet.</p>{% endfor %}
+  <div class="list-rows">
+    <div class="list-row">
+      <div class="list-row-main">
+        <div class="list-row-title">
+          <span>{{ hospital.central_site_label }}</span>
+          <span class="status-pill is-info is-plain">Default</span>
+        </div>
+      </div>
+    </div>
+    {% for event in events %}
+      <div class="list-row">
+        <div class="list-row-main">
+          <div class="list-row-title">
+            <span>{{ event.name }}</span>
+            {% if event.archived %}
+              <span class="status-pill">Archived</span>
+            {% else %}
+              <span class="status-pill is-active">Active</span>
+            {% endif %}
+          </div>
+          <div class="list-row-meta">
+            <span>{% if event.kind == "opd" %}Peripheral OPD{% else %}Camp site{% endif %}</span>
+          </div>
+        </div>
+        {% if not event.archived %}
+          <div class="list-row-actions">
+            <a class="button secondary button-sm" href="{% url 'edit_hospital_event' hospital.pk event.pk %}">Edit</a>
+            <form method="post" action="{% url 'archive_hospital_event' hospital.pk event.pk %}">
+              {% csrf_token %}
+              <button class="secondary button-sm">Archive</button>
+            </form>
+          </div>
+        {% endif %}
+      </div>
+    {% empty %}
+      <div class="list-row">
+        <div class="list-row-main muted">No additional treatment sites yet.</div>
+      </div>
+    {% endfor %}
+  </div>
 </section>
 {% endblock %}

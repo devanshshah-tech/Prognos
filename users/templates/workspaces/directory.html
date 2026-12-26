@@ -2,28 +2,75 @@
 {% block title %}{{ workspace_label }}{% endblock %}
 {% block content %}
 <section class="card">
-  <h1>{{ workspace_label }}</h1>
-  {% if platform_admin %}<div class="actions">
-    <a class="button" href="{% url 'platform_hospitals' %}">Manage hospitals and clinics</a>
-    <a class="button secondary" href="{% url 'platform_administrators' %}">Platform administrators</a>
-  </div>{% endif %}
-  {% if platform_enrollment %}
-    <p><a class="button" href="{% url 'enroll_platform_admin' %}">Activate platform administrator access</a></p>
+  <div class="records-heading">
+    <div>
+      <p class="eyebrow">Workspaces</p>
+      <h1>{{ workspace_label }}</h1>
+    </div>
+    {% if platform_admin or platform_enrollment %}
+      <div class="actions" style="margin: 0;">
+        {% if platform_admin %}
+          <a class="button button-sm" href="{% url 'platform_hospitals' %}">Manage hospitals and clinics</a>
+          <a class="button secondary button-sm" href="{% url 'platform_administrators' %}">Platform administrators</a>
+        {% endif %}
+        {% if platform_enrollment %}
+          <a class="button button-sm" href="{% url 'enroll_platform_admin' %}">Activate platform administrator access</a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+  {% if memberships %}
+    <div class="list-rows">
+      {% for member in memberships %}
+        <div class="list-row">
+          <div class="list-row-main">
+            <div class="list-row-title">
+              <a href="{% url 'hospital_home' member.hospital_id %}">{{ member.hospital.name }}</a>
+              <span class="status-pill is-info is-plain">{{ member.hospital.get_workspace_type_display }}</span>
+            </div>
+            <div class="list-row-meta">
+              <span>Role: {{ member.role_label }}</span>
+            </div>
+          </div>
+          <div class="list-row-actions">
+            <a class="button secondary button-sm" href="{% url 'hospital_home' member.hospital_id %}">Open workspace</a>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <strong>You have no active workspace memberships.</strong>
+      <span>Ask your administrator for an invitation or check your pending invitations below.</span>
+    </div>
   {% endif %}
-  {% for member in memberships %}
-    <p><a href="{% url 'hospital_home' member.hospital_id %}">{{ member.hospital.name }}</a> &middot; {{ member.hospital.get_workspace_type_display }} &middot; {{ member.role_label }}</p>
-  {% empty %}<p>You have no active workspace memberships.</p>{% endfor %}
 </section>
 {% if invitations %}
 <section class="card">
-  <h2>Invitations</h2>
-  {% for invitation in invitations %}
-    <form method="post" action="{% url 'accept_hospital_invitation' invitation.pk %}">
-      {% csrf_token %}
-      <p>{{ invitation.hospital.name }} &middot; {{ invitation.role_label }}</p>
-      <button>Accept invitation</button>
-    </form>
-  {% endfor %}
+  <div class="card-header">
+    <h2>Invitations</h2>
+  </div>
+  <div class="list-rows">
+    {% for invitation in invitations %}
+      <div class="list-row">
+        <div class="list-row-main">
+          <div class="list-row-title">
+            <span>{{ invitation.hospital.name }}</span>
+            <span class="status-pill is-warning">Pending</span>
+          </div>
+          <div class="list-row-meta">
+            <span>Role: {{ invitation.role_label }}</span>
+          </div>
+        </div>
+        <div class="list-row-actions">
+          <form method="post" action="{% url 'accept_hospital_invitation' invitation.pk %}">
+            {% csrf_token %}
+            <button class="button-sm">Accept invitation</button>
+          </form>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
 </section>
 {% endif %}
 {% endblock %}
