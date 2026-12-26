@@ -1,24 +1,36 @@
 <header class="site-header">
-  <a href="{% url 'index' %}" class="brand">{{ app_name }}</a>
-  {% if user.is_authenticated %}
-    <span class="role-badge">{% firstof display_role signed_in_role %}</span>
-  {% else %}
-    <span class="header-description">Patient documentation</span>
-  {% endif %}
-  <a href="https://devanshshah-tech.github.io/Prognos/" target="_blank" rel="noopener noreferrer"
-     aria-label="Help (opens in a new tab)">Help</a>
-  <label class="theme-control" data-theme-control hidden for="theme-preference">
-    Theme
-    <select id="theme-preference">
-      <option value="system">System</option>
-      <option value="light">Light</option>
-      <option value="dark">Dark</option>
-    </select>
-  </label>
-  {% if user.is_authenticated and request.resolver_match.url_name != 'account_logout' %}
-    <form method="post" action="{% url 'account_logout' %}">
-      {% csrf_token %}
-      <button type="submit" class="secondary">Sign out</button>
-    </form>
-  {% endif %}
+  <div class="site-header-inner">
+    <div class="header-brand-group">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="2" width="12" height="12" rx="2.5"/>
+          <path d="M8 5v6M5 8h6"/>
+        </svg>
+      </span>
+      <a href="{% url 'index' %}" class="brand">{{ app_name }}</a>
+      {% if user.is_authenticated %}
+        <span class="role-badge">{% firstof display_role signed_in_role %}</span>
+      {% else %}
+        <span class="header-description">Patient documentation</span>
+      {% endif %}
+    </div>
+    <div class="header-utilities">
+      <a href="https://devanshshah-tech.github.io/Prognos/" target="_blank" rel="noopener noreferrer"
+         aria-label="Help (opens in a new tab)">Help</a>
+      <label class="theme-control" data-theme-control hidden for="theme-preference">
+        <span class="theme-control-label">Theme</span>
+        <select id="theme-preference" aria-label="Theme">
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+      {% if user.is_authenticated and request.resolver_match.url_name != 'account_logout' %}
+        <form method="post" action="{% url 'account_logout' %}">
+          {% csrf_token %}
+          <button type="submit" class="secondary header-signout">Sign out</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
 </header>

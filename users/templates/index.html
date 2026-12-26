@@ -2,78 +2,208 @@
 {% load socialaccount %}
 {% block branding %}{% if not platform_status %}{{ block.super }}{% endif %}{% endblock %}
 {% block content %}
-<section class="card">
-  {% if platform_status %}
-    <h1>Platform administration</h1>
-  {% else %}
-    <p class="eyebrow">Clinical documentation</p>
-    <h1>{{ app_name }}</h1>
-    <p>Clinical documentation for teaching and follow-up at participating hospitals and clinics.</p>
-    <p>Invited assistants record patient visits, propose a diagnosis and capture clinical photographs with patient consent. Authorized doctors review the proposed diagnosis with assistants and compare photographs across follow-up visits.</p>
-    <p>Clinical records are restricted to authorized staff. Patients and members of the public cannot browse photographs through this website. <a href="{% url 'privacy_policy' %}">Read our privacy policy</a>.</p>
-  {% endif %}
-  {% if not user.is_authenticated %}
-    <p>Sign in using the Google account invited by your administrator.</p>
-    <a class="button" href="{% provider_login_url 'google' %}">Sign in with Google</a>
-    {% if applications_enabled %}<a class="button secondary" href="{% url 'workspace_interest' %}">Interested? Get Access</a>{% endif %}
-  {% else %}
-    <p>Signed in as <strong>{{ display_name }}</strong>.</p>
-    <div class="actions">
-      {% if platform_status == 'pending' %}<a class="button" href="{% url 'enroll_platform_admin' %}">Activate platform administrator access</a>{% endif %}
-      {% if platform_status == 'active' %}
-        <a class="button" href="{% url 'platform_hospitals' %}">Manage hospitals and clinics</a>
-        <a class="button secondary" href="{% url 'platform_administrators' %}">Platform administrators</a>
-        {% if applications_enabled %}<a class="button secondary" href="{% url 'platform_applications' %}">Applications &amp; Payments</a>{% endif %}
-      {% elif workspace_role %}
-        {% if doctor_only and hospital %}
-          <a class="button" href="{% url 'hospital_home' hospital.pk %}">{{ workspace_label }}</a>
+{% if not user.is_authenticated %}
+  <section class="hero-layout" aria-labelledby="hero-title">
+    <div class="hero-copy">
+      <h1>{{ app_name }}</h1>
+      <p class="hero-headline" id="hero-title">Capture privately. Compare progress over time.</p>
+      <p class="hero-lead">Clinical documentation for teaching and follow-up at participating hospitals and clinics. Invited assistants record visits, propose a diagnosis, and capture consent-gated photographs in-app; authorized doctors compare dated images side by side.</p>
+      <div class="hero-actions">
+        <a class="button" href="{% provider_login_url 'google' %}">Sign in with Google</a>
+        {% if applications_enabled %}<a class="button secondary" href="{% url 'workspace_interest' %}">Interested? Get Access</a>{% endif %}
+      </div>
+      <p class="hero-footnote">Sign in using the Google account invited by your administrator. Clinical records are restricted to authorized staff. Patients and members of the public cannot browse photographs through this website. <a href="{% url 'privacy_policy' %}">Read our privacy policy</a>.</p>
+    </div>
+    <aside class="workflow-preview" aria-label="How PROGNOS works">
+      <div class="workflow-preview-header">
+        <span class="workflow-preview-title">Core clinical workflow</span>
+        <span class="status-pill is-info is-plain">Consent-first</span>
+      </div>
+      <div class="workflow-step">
+        <span class="workflow-step-num" aria-hidden="true">01</span>
+        <div>
+          <h2>Capture visits in-app</h2>
+          <p>Propose a diagnosis and take standardized photographs with patient consent—never saved to personal phone galleries.</p>
+        </div>
+      </div>
+      <div class="workflow-step">
+        <span class="workflow-step-num" aria-hidden="true">02</span>
+        <div>
+          <h2>Keep records private</h2>
+          <p>Metadata is stripped on upload and every image request checks active role and hospital access.</p>
+        </div>
+      </div>
+      <div class="workflow-step">
+        <span class="workflow-step-num" aria-hidden="true">03</span>
+        <div>
+          <h2>Compare Before &amp; After</h2>
+          <p>Doctors review dated visits side by side with independent zoom, pan, and rotation for follow-up teaching.</p>
+        </div>
+      </div>
+      <div class="workflow-compare-mock" aria-hidden="true">
+        <div class="compare-frame-mock">
+          <span>Before</span>
+          <svg viewBox="0 0 120 44" fill="none" stroke="currentColor" stroke-width="1.5">
+            <rect x="4" y="4" width="112" height="36" rx="4" stroke-dasharray="3 3" opacity="0.5"/>
+            <circle cx="60" cy="22" r="11" opacity="0.7"/>
+            <circle cx="60" cy="22" r="4" fill="currentColor" opacity="0.3"/>
+          </svg>
+          <div class="compare-frame-bar"></div>
+        </div>
+        <div class="compare-frame-mock">
+          <span>After</span>
+          <svg viewBox="0 0 120 44" fill="none" stroke="currentColor" stroke-width="1.5">
+            <rect x="4" y="4" width="112" height="36" rx="4" opacity="0.65"/>
+            <circle cx="60" cy="22" r="7" opacity="0.85"/>
+            <path d="M56 22l3 3 5-6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <div class="compare-frame-bar" style="width: 58%"></div>
+        </div>
+      </div>
+    </aside>
+  </section>
+{% else %}
+  <section class="card">
+    <div class="home-welcome">
+      <div>
+        {% if platform_status %}
+          <p class="eyebrow">Platform</p>
+          <h1>Platform administration</h1>
         {% else %}
-          <a class="button" href="{% url 'workspace_list' %}">{{ workspace_label }}</a>
+          <p class="eyebrow">Clinical workspace</p>
+          <h1>Welcome back, {{ display_name }}</h1>
+          <p>Signed in as <strong>{{ display_name }}</strong>. Select a task below to continue.</p>
         {% endif %}
-      {% endif %}
-      {% if not platform_status %}
-        {% if show_applications %}<a class="button secondary" href="{% url 'workspace_interest' %}">Workspace applications</a>{% endif %}
-        {% if can_submit %}<a class="button" href="{% url 'submit_patient_details' %}">New patient visit{% if separate_original_capture %} &middot; Original records{% endif %}</a>{% endif %}
-        {% if can_review and not admin_workspaces %}<a class="button secondary" href="{% url 'recent_visits' %}">Recent visits</a><a class="button" href="{% url 'doctor_search' %}">Find records and compare photos</a>{% endif %}
-        {% if legacy_access_url %}<a class="button secondary" href="{{ legacy_access_url }}">{% if admin_workspaces %}Original assistant grants{% else %}Manage Assistants{% endif %}</a>{% endif %}
+      </div>
+      {% if platform_status %}
+        <p class="muted">Signed in as <strong>{{ display_name }}</strong>.</p>
       {% endif %}
     </div>
-    {% for workspace in admin_workspaces %}
-      {% if admin_workspaces|length > 1 %}<h2>{{ workspace.hospital.name }}</h2>{% endif %}
-      {% if workspace.can_set_default %}
-        <form method="post" action="{% url 'set_self_default_doctor' workspace.hospital.pk %}" class="actions">
-          {% csrf_token %}<button class="secondary">Set myself as default treating doctor</button>
-        </form>
-      {% endif %}
-      {% if workspace.can_capture or workspace.personal or workspace.organization %}
-      {% if not workspace.available %}
-        <p class="notice">{% if not workspace.clinical_enabled %}Clinical tools for {{ workspace.hospital.name }} are awaiting activation. {% if not workspace.storage_ready %}{% if workspace.is_owner %}<a href="{% url 'hospital_drive_settings' workspace.hospital.pk %}">Connect photo storage</a>{% else %}Ask a hospital administrator to connect photo storage{% endif %} and select an active default treating doctor in Hospital settings.{% else %}Select an active default treating doctor in Hospital settings.{% endif %}{% else %}Sign in with your authenticator to use the clinical tools for {{ workspace.hospital.name }}.{% endif %}</p>
-      {% endif %}
-      {% if workspace.can_capture %}
-        {% if workspace.available %}<a class="button" href="{% url 'workspace_submit_patient_details' workspace.hospital.pk %}">New patient visit</a>{% else %}<button disabled>New patient visit</button>{% endif %}
-      {% endif %}
-      {% if workspace.personal %}
-        <h2>My visits &middot; {{ workspace.hospital.name }}</h2>
-        <div class="actions">
-          {% if workspace.available %}
-            <a class="button secondary" href="{% url 'personal_recent_visits' workspace.hospital.pk %}">Recent visits</a>
-            <a class="button" href="{% url 'personal_doctor_search' workspace.hospital.pk %}">Find records and compare photos</a>
-          {% else %}<button disabled>Recent visits</button><button disabled>Find records and compare photos</button>{% endif %}
-        </div>
-      {% endif %}
-      {% if workspace.organization %}
-        <details>
-          <summary>Organization Records{% if admin_workspaces|length > 1 %} &middot; {{ workspace.hospital.name }}{% endif %}</summary>
-          <div class="actions">
-            {% if workspace.available %}
-              <a class="button secondary" href="{% url 'workspace_recent_visits' workspace.hospital.pk %}">Recent visits</a>
-              <a class="button" href="{% url 'workspace_doctor_search' workspace.hospital.pk %}">Find records and compare photos</a>
-            {% else %}<button disabled>Recent visits</button><button disabled>Find records and compare photos</button>{% endif %}
+
+    {% if platform_status == 'pending' %}
+      <div class="actions">
+        <a class="button" href="{% url 'enroll_platform_admin' %}">Activate platform administrator access</a>
+      </div>
+    {% elif platform_status == 'active' %}
+      <div class="action-grid">
+        <a class="action-tile is-primary" href="{% url 'platform_hospitals' %}">
+          <div>
+            <div class="action-tile-title">Manage hospitals and clinics</div>
+            <p class="action-tile-desc">Create workspaces, manage administrators, and review activation status.</p>
           </div>
-        </details>
-      {% endif %}
-      {% endif %}
+          <span class="action-tile-cta">Open directory &rarr;</span>
+        </a>
+        <a class="action-tile" href="{% url 'platform_administrators' %}">
+          <div>
+            <div class="action-tile-title">Platform administrators</div>
+            <p class="action-tile-desc">Invite or revoke MFA-protected platform administrators.</p>
+          </div>
+          <span class="action-tile-cta">Manage team &rarr;</span>
+        </a>
+        {% if applications_enabled %}
+          <a class="action-tile" href="{% url 'platform_applications' %}">
+            <div>
+              <div class="action-tile-title">Applications &amp; Payments</div>
+              <p class="action-tile-desc">Review verified workspace applications and grant access.</p>
+            </div>
+            <span class="action-tile-cta">Review queue &rarr;</span>
+          </a>
+        {% endif %}
+      </div>
+    {% else %}
+      <div class="action-grid">
+        {% if workspace_role %}
+          {% if doctor_only and hospital %}
+            <div class="action-tile is-primary">
+              <div class="action-tile-title"><a href="{% url 'hospital_home' hospital.pk %}">{{ workspace_label }}</a></div>
+              <p class="action-tile-desc">Open your assigned workspace dashboard and clinical tools.</p>
+              <span class="action-tile-cta" aria-hidden="true">Open workspace &rarr;</span>
+            </div>
+          {% else %}
+            <div class="action-tile">
+              <div class="action-tile-title"><a href="{% url 'workspace_list' %}">{{ workspace_label }}</a></div>
+              <p class="action-tile-desc">Switch between active workspaces or accept pending invitations.</p>
+              <span class="action-tile-cta" aria-hidden="true">View workspaces &rarr;</span>
+            </div>
+          {% endif %}
+        {% endif %}
+        {% if can_submit %}
+          <div class="action-tile is-primary">
+            <div class="action-tile-title"><a href="{% url 'submit_patient_details' %}">New patient visit{% if separate_original_capture %} &middot; Original records{% endif %}</a></div>
+            <p class="action-tile-desc">Record patient details, confirm consent, and capture clinical photographs.</p>
+            <span class="action-tile-cta" aria-hidden="true">Start capture &rarr;</span>
+          </div>
+        {% endif %}
+        {% if can_review and not admin_workspaces %}
+          <div class="action-tile is-primary">
+            <div class="action-tile-title"><a href="{% url 'doctor_search' %}">Find records and compare photos</a></div>
+            <p class="action-tile-desc">Search by UHID, name, or diagnosis and compare Before &amp; After visits.</p>
+            <span class="action-tile-cta" aria-hidden="true">Search &amp; compare &rarr;</span>
+          </div>
+          <div class="action-tile">
+            <div class="action-tile-title"><a href="{% url 'recent_visits' %}">Recent visits</a></div>
+            <p class="action-tile-desc">Browse today's submissions or filter by date range and treatment site.</p>
+            <span class="action-tile-cta" aria-hidden="true">View recent visits &rarr;</span>
+          </div>
+        {% endif %}
+        {% if legacy_access_url %}
+          <div class="action-tile">
+            <div class="action-tile-title"><a href="{{ legacy_access_url }}">{% if admin_workspaces %}Original assistant grants{% else %}Manage Assistants{% endif %}</a></div>
+            <p class="action-tile-desc">Invite assistant batches, review expiry dates, or revoke access.</p>
+            <span class="action-tile-cta" aria-hidden="true">Manage access &rarr;</span>
+          </div>
+        {% endif %}
+        {% if show_applications %}
+          <div class="action-tile">
+            <div class="action-tile-title"><a href="{% url 'workspace_interest' %}">Workspace applications</a></div>
+            <p class="action-tile-desc">Check eligibility or apply for a new clinic or hospital workspace.</p>
+            <span class="action-tile-cta" aria-hidden="true">Open applications &rarr;</span>
+          </div>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    {% for workspace in admin_workspaces %}
+      <div class="workspace-section">
+        {% if admin_workspaces|length > 1 %}<h2>{{ workspace.hospital.name }}</h2>{% endif %}
+        {% if workspace.can_set_default %}
+          <form method="post" action="{% url 'set_self_default_doctor' workspace.hospital.pk %}" class="actions">
+            {% csrf_token %}<button class="secondary">Set myself as default treating doctor</button>
+          </form>
+        {% endif %}
+        {% if workspace.can_capture or workspace.personal or workspace.organization %}
+          {% if not workspace.available %}
+            <p class="notice notice-warning">{% if not workspace.clinical_enabled %}Clinical tools for {{ workspace.hospital.name }} are awaiting activation. {% if not workspace.storage_ready %}{% if workspace.is_owner %}<a href="{% url 'hospital_drive_settings' workspace.hospital.pk %}">Connect photo storage</a>{% else %}Ask a hospital administrator to connect photo storage{% endif %} and select an active default treating doctor in Hospital settings.{% else %}Select an active default treating doctor in Hospital settings.{% endif %}{% else %}Sign in with your authenticator to use the clinical tools for {{ workspace.hospital.name }}.{% endif %}</p>
+          {% endif %}
+          {% if workspace.can_capture %}
+            <div class="actions">
+              {% if workspace.available %}<a class="button" href="{% url 'workspace_submit_patient_details' workspace.hospital.pk %}">New patient visit</a>{% else %}<button disabled>New patient visit</button>{% endif %}
+            </div>
+          {% endif %}
+          {% if workspace.personal %}
+            <h2>My visits &middot; {{ workspace.hospital.name }}</h2>
+            <div class="actions">
+              {% if workspace.available %}
+                <a class="button secondary" href="{% url 'personal_recent_visits' workspace.hospital.pk %}">Recent visits</a>
+                <a class="button" href="{% url 'personal_doctor_search' workspace.hospital.pk %}">Find records and compare photos</a>
+              {% else %}<button disabled>Recent visits</button><button disabled>Find records and compare photos</button>{% endif %}
+            </div>
+          {% endif %}
+          {% if workspace.organization %}
+            <details>
+              <summary>Organization Records{% if admin_workspaces|length > 1 %} &middot; {{ workspace.hospital.name }}{% endif %}</summary>
+              <div class="actions">
+                {% if workspace.available %}
+                  <a class="button secondary" href="{% url 'workspace_recent_visits' workspace.hospital.pk %}">Recent visits</a>
+                  <a class="button" href="{% url 'workspace_doctor_search' workspace.hospital.pk %}">Find records and compare photos</a>
+                {% else %}<button disabled>Recent visits</button><button disabled>Find records and compare photos</button>{% endif %}
+              </div>
+            </details>
+          {% endif %}
+        {% endif %}
+      </div>
     {% endfor %}
+
     {% if can_review and admin_workspaces %}
       <details>
         <summary>Organization Records{% if separate_original_records %} &middot; Original records{% endif %}</summary>
@@ -83,7 +213,14 @@
         </div>
       </details>
     {% endif %}
-    {% if not can_submit and not can_review and not workspace_role and not platform_status %}<p class="notice">Your access is not active. Ask your administrator to check your invitation or expiry date.</p>{% endif %}
-  {% endif %}
-</section>
+
+    {% if not can_submit and not can_review and not workspace_role and not platform_status %}
+      <p class="notice notice-warning">Your access is not active. Ask your administrator to check your invitation or expiry date.</p>
+    {% endif %}
+
+    {% if not platform_status %}
+      <p class="muted" style="font-size: 0.85rem; margin-top: 1.25rem;">Clinical records are restricted to authorized staff. <a href="{% url 'privacy_policy' %}">Read our privacy policy</a>.</p>
+    {% endif %}
+  </section>
+{% endif %}
 {% endblock %}

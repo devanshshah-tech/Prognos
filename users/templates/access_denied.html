@@ -1,11 +1,11 @@
 {% extends 'base_entrance.html' %}
 {% block title %}Choose another account | {{ app_name }}{% endblock %}
 {% block content %}
-<section class="card" aria-labelledby="access-title">
+<section class="card" aria-labelledby="access-title" style="max-width: 38rem; margin: 1.5rem auto;">
   <p class="eyebrow">Account access</p>
   <h1 id="access-title">Let's try another account</h1>
   <p>This Google account could not be authorized for the clinical workspace.</p>
-  <p>Use the account approved by your administrator. An active invitation and a verified Google email are required.</p>
+  <p class="notice notice-warning">Use the account approved by your administrator. An active invitation and a verified Google email are required.</p>
   <div class="actions">
     <form method="post" action="{% url 'google_login' %}">
       {% csrf_token %}
