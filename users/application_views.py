@@ -108,18 +108,28 @@ def build_manual_upi_uri(amount_rupees=None):
     return urlunsplit(('upi', 'pay', '', urlencode(params), ''))
 
 
+def build_manual_upi_payload(amount_rupees=None):
+    raw = (settings.MANUAL_UPI_UPI_URI or '').strip()
+    if not raw:
+        return ''
+    if raw.startswith('000201') and raw.isascii() and '\n' not in raw and '\r' not in raw and len(raw) <= 2048:
+        # Preserve EMVCo / BharatQR merchant payloads verbatim so the CRC checksum stays valid.
+        return raw
+    return build_manual_upi_uri(amount_rupees)
+
+
 def render_manual_qr_png(amount_rupees):
-    uri = build_manual_upi_uri(amount_rupees)
-    if not uri:
+    payload = build_manual_upi_payload(amount_rupees)
+    if not payload:
         return None
-    img = qrcode.make(uri)
+    img = qrcode.make(payload)
     buf = io.BytesIO()
     img.save(buf, format='PNG')
     return buf.getvalue()
 
 
 def manual_qr_configured():
-    if build_manual_upi_uri():
+    if build_manual_upi_payload():
         return True
     data, _ = decode_manual_qr_image()
     return data is not None

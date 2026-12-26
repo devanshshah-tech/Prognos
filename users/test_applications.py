@@ -393,3 +393,21 @@ class ApplicationTests(TestCase):
             uri = build_manual_upi_uri(application.amount_rupees)
             self.assertIn('am=9999.00', uri)
             self.assertIn('pa=synthetic%40upi', uri)
+
+    def test_manual_bharatqr_payload_renders_verbatim_png(self):
+        applicant = self.user('bharatqr-applicant')
+        client = self.login(applicant)
+        application = self.create_application(client, 'clinic')
+        qr_url = reverse('workspace_application_qr', args=[application.pk])
+        sample_payload = '00020101021126SYNTHETICMERCHANTPAYLOAD6304ABCD'
+        with override_settings(
+            MANUAL_UPI_QR_ENABLED=True,
+            MANUAL_UPI_UPI_URI=sample_payload,
+            MANUAL_UPI_QR_IMAGE_DATA='',
+        ):
+            from users.application_views import build_manual_upi_payload
+            self.assertEqual(build_manual_upi_payload(application.amount_rupees), sample_payload)
+            qr_resp = client.get(qr_url)
+            self.assertEqual(qr_resp.status_code, 200)
+            self.assertEqual(qr_resp['Content-Type'], 'image/png')
+            self.assertTrue(qr_resp.content.startswith(b'\x89PNG\r\n\x1a\n'))
