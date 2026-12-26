@@ -177,7 +177,8 @@
     zoomValue.textContent = `${Number(zoom.toFixed(2))}\u00d7${ready && !camera.hardwareZoom ? ' digital' : ''}`;
     sessionCount.textContent = `${taken} taken \u00b7 ${photos.length + taken}/${maxPhotos}`;
     confirm.textContent = taken ? `\u2713 Add ${taken} ${taken === 1 ? 'photo' : 'photos'}` : '\u2713 Add photos';
-    video.style.transform = `scale(${camera?.digitalZoom || 1})`;
+    const scale = camera?.digitalZoom || 1;
+    video.style.transform = camera?.facing === 'user' ? `scale(${-scale}, ${scale})` : `scale(${scale})`;
   }
 
   function frameAspect() {
@@ -813,7 +814,9 @@
       const ratio = Math.min(1, 2048 / Math.max(width, height));
       canvas.width = Math.max(1, Math.round(width * ratio));
       canvas.height = Math.max(1, Math.round(height * ratio));
-      canvas.getContext('2d').drawImage(source, (sourceWidth-width)/2, (sourceHeight-height)/2,
+      const context = canvas.getContext('2d');
+      if (current.facing === 'user') context.setTransform(-1, 0, 0, 1, canvas.width, 0);
+      context.drawImage(source, (sourceWidth-width)/2, (sourceHeight-height)/2,
         width, height, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
       canvas.width = canvas.height = 0;

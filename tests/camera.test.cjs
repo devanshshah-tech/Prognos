@@ -39,7 +39,10 @@ function browser(uploadsEnabled = true, userAgent = '') {
   document.createElement = name => {
     const element = new Element();
     if (name === 'canvas') {
-      element.getContext = () => ({drawImage(...args) {element.drawArgs = args.slice(1);}});
+      element.getContext = () => ({
+        setTransform(...args) {element.transform = args;},
+        drawImage(...args) {element.drawArgs = args.slice(1);},
+      });
       element.toBlob = callback => {
         state.frames.push({width:element.width, height:element.height, drawArgs:element.drawArgs});
         const blob = new Blob(['synthetic-camera-data'], {type:'image/jpeg'});
@@ -546,10 +549,13 @@ test('flipping front and back preserves staged photos and returns to the origina
   assert.equal(primary.track.stopped, true);
   assert.equal(front.track.stopped, false);
   assert.equal(b.ids['camera-flip'].attributes['aria-label'], 'Switch to rear camera');
+  assert.equal(b.ids['camera-preview'].style.transform, 'scale(-1, 1)');
+  assert.equal(b.state.canvases[0].transform, undefined);
   assert.equal(b.ids['camera-torch'].disabled, true);
   assert.equal(b.ids['camera-staged'].children.length, 1);
   await b.ids['camera-flip'].emit('click');
   assert.equal(front.track.stopped, true);
+  assert.equal(b.ids['camera-preview'].style.transform, 'scale(1)');
   assert.equal(b.state.requests[2].video.deviceId.exact, 'rear-1');
   assert.equal(b.state.requests[2].video.facingMode.exact, 'environment');
   assert.ok(b.state.requests.every(request => request.video.width === undefined &&
@@ -563,7 +569,7 @@ test('flipping front and back preserves staged photos and returns to the origina
   assert.equal(b.state.requests[4].video.deviceId.exact, 'rear-1');
 });
 
-test('front preview and capture preserve the native camera proportions', async () => {
+test('front preview and capture are mirrored while preserving native proportions', async () => {
   const b = browser();
   const rear = testCamera(b,'rear-1',{torch:true});
   const front = testCamera(b,'front-1',{zoom:{min:0.5,max:4,step:0.1}},'user');
@@ -583,8 +589,9 @@ test('front preview and capture preserve the native camera proportions', async (
   const width = parseFloat(b.ids['camera-frame'].style.width);
   const height = parseFloat(b.ids['camera-frame'].style.height);
   assert.equal(width / height, 1080 / 1920);
-  assert.equal(b.ids['camera-preview'].style.transform, 'scale(1)');
+  assert.equal(b.ids['camera-preview'].style.transform, 'scale(-1, 1)');
   await b.ids['capture-photo'].emit('click');
+  assert.deepEqual(b.state.canvases[0].transform, [-1,0,0,1,1080,0]);
   assert.deepEqual(b.state.frames[0].drawArgs, [0,0,1080,1920,0,0,1080,1920]);
 });
 
