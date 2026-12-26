@@ -24,6 +24,7 @@
       <div class="subsection">
         <h3>Upgrade to hospital</h3>
         <p class="muted">Enable multiple treating doctors and hospital administrators. Existing records, access and Drive connection are retained.</p>
+        <p class="notice notice-warning">Hospital administrators must use two-factor authentication (authenticator app). After upgrading, the owner must enroll an authenticator to access admin and clinical tools.</p>
         <form method="post">{% csrf_token %}<input type="hidden" name="action" value="upgrade">
           <p><label><input type="checkbox" name="confirm_upgrade" value="{{ hospital.pk }}" required> Confirm upgrade to hospital</label></p>
           <button class="secondary">Upgrade to hospital</button>
@@ -74,7 +75,7 @@
             <div class="list-row-main">
               <div class="list-row-title">
                 <span>{{ member.user.get_full_name|default:member.user.email }}</span>
-                <span class="status-pill {% if member.active and member.user.is_active %}is-active{% else %}is-warning{% endif %}">{% if member.active and member.user.is_active %}Active{% else %}Suspended{% endif %}</span>
+                <span class="status-pill {% if hospital.deleted_at %}is-plain{% elif member.active and member.user.is_active %}is-active{% else %}is-warning{% endif %}">{% if hospital.deleted_at %}Closed{% elif member.active and member.user.is_active %}Active{% else %}Suspended{% endif %}</span>
               </div>
               <div class="list-row-meta">
                 <span>{{ member.user.email }}</span>

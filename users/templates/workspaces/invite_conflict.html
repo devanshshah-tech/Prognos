@@ -1,0 +1,13 @@
+{% extends 'workspaces/base.html' %}
+{% block title %}Invitation unavailable{% endblock %}
+{% block content %}
+<section class="card" style="max-width: 38rem; margin: 1.5rem auto;">
+  <p class="eyebrow">Workspace invitation</p>
+  <h1>Unable to accept invitation</h1>
+  <p class="notice notice-warning">{{ message }}</p>
+  <div class="actions">
+    <a class="button" href="{% url 'index' %}">Back to home</a>
+    <a class="button secondary" href="{% url 'workspace_list' %}">View workspaces</a>
+  </div>
+</section>
+{% endblock %}

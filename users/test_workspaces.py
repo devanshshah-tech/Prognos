@@ -1742,3 +1742,33 @@ class HospitalWorkspaceTests(TestCase):
             failure.exception.mark_reconnect_required()
             drive.refresh_from_db()
             self.assertEqual(drive.state, HospitalDriveConnection.State.RECONNECT)
+
+    def test_deleting_empty_workspace_deactivates_members_and_releases_drive_owner(self):
+        operator = self.user('delete-operator', mfa=True)
+        PlatformAdministrator.objects.create(email=operator.email, google_subject='subject-delete-operator')
+        self.login(operator, mfa=True)
+        empty = Hospital.objects.create(name='Empty Workspace', workspace_type=Hospital.Type.CLINIC, active=False)
+        owner_user = self.user('empty-owner')
+        member = self.member(empty, owner_user, 'owner')
+        HospitalDriveConnection.objects.create(
+            hospital=empty, owner_email=owner_user.email, google_subject='subject-empty-owner',
+            root_id='empty-root', credential=b'synthetic',
+        )
+        # Active Drive owner email is blocked when creating a new workspace.
+        create_resp = self.client.post(reverse('platform_hospitals'), {
+            'name': 'Second Workspace',
+            'workspace_type': Hospital.Type.CLINIC,
+            'time_zone': 'Asia/Kolkata',
+            'owner_email': owner_user.email,
+        })
+        self.assertEqual(create_resp.status_code, 200)
+        self.assertContains(create_resp, 'already stores photos for another workspace')
+
+        # Deleting the empty workspace deactivates memberships and releases the Drive row.
+        url = reverse('platform_hospital_access', args=[empty.pk])
+        self.assertRedirects(self.client.post(url, {'action': 'delete', 'confirm_delete': str(empty.pk)}),
+                             reverse('platform_hospitals'))
+        member.refresh_from_db()
+        self.assertFalse(member.active)
+        self.assertFalse(HospitalDriveConnection.objects.filter(hospital=empty).exists())
+        self.assertContains(self.client.get(url), 'Closed')

@@ -195,7 +195,13 @@ def hospital_drive_callback(request):
             activate_drive(request, attempt, credentials)
         except PermissionDenied:
             messages.error(request, 'Use the expected hospital Google account and try again.')
-        except (DriveStorageError, GoogleAuthError, OAuth2Error, RequestException, ValueError, InvalidToken, IntegrityError):
+        except IntegrityError:
+            messages.error(request, 'This Google account is already connected to another workspace. Choose a separate Google account.')
+        except InvalidToken:
+            messages.error(request, 'This Google Drive setup attempt has expired or is invalid. Please start again.')
+        except ValueError:
+            messages.error(request, 'Google Drive authorization was incomplete or changed while connecting. Please try again and grant offline Drive access.')
+        except (DriveStorageError, GoogleAuthError, OAuth2Error, RequestException):
             messages.error(request, 'Google Drive could not be verified. Check your Google account and try again.')
         else:
             messages.success(request, 'The hospital’s Google Drive connection is ready.')

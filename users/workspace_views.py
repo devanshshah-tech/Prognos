@@ -17,8 +17,8 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .models import (
-    AssistantAccess, AuditEvent, Hospital, HospitalDriveAttempt, HospitalInvitation, HospitalMembership,
-    PlatformAdministrator, Visit, VisitReviewGrant,
+    AssistantAccess, AuditEvent, Hospital, HospitalDriveAttempt, HospitalDriveConnection, HospitalInvitation,
+    HospitalMembership, Patient, PlatformAdministrator, Visit, VisitReviewGrant,
 )
 from .workspace_access import (
     active_memberships, allowed_visits, can_manage_staff, can_review_hospital_visits, can_capture_visits, clinical_membership,
@@ -209,7 +209,9 @@ def accept_hospital_invitation(request, invitation_id):
             return response
         if hospital.is_clinic and (invite.role not in (ROLES.OWNER, ROLES.ASSISTANT) or
                 (invite.role == ROLES.OWNER and hospital.memberships.filter(role=ROLES.OWNER).exclude(user=request.user).exists())):
-            return HttpResponse('This clinic supports one treating doctor. Ask the platform administrator to review the invitation.', status=409)
+            return render(request, 'workspaces/invite_conflict.html', {
+                'message': 'This clinic supports one treating doctor. Ask the platform administrator to review the invitation.',
+            }, status=409)
         clinical_name = ''
         if invite.role == ROLES.DOCTOR or (hospital.is_clinic and invite.role == ROLES.OWNER):
             profile = SocialAccount.objects.get(user=request.user, provider='google', uid=subject).extra_data or {}
@@ -220,7 +222,9 @@ def accept_hospital_invitation(request, invitation_id):
                       'can_treat': invite.role in (ROLES.DOCTOR, ROLES.OWNER), 'assistant_batch': invite.assistant_batch})
         if not created:
             if not member.active or member.google_subject != subject:
-                return HttpResponse('Your existing membership must be restored by an authorized administrator.', status=409)
+                return render(request, 'workspaces/invite_conflict.html', {
+                    'message': 'Your existing membership must be restored by an authorized administrator.',
+                }, status=409)
             if member.role in ADMIN_ROLES and invite.role == ROLES.DOCTOR:
                 if response := mfa_required(request, member=member):
                     return response
@@ -232,7 +236,9 @@ def accept_hospital_invitation(request, invitation_id):
                     'You already have an access manager membership. Your hospital administrator can enable treating access.')
                 return redirect('index')
             if member.role != invite.role:
-                return HttpResponse('You already have a different role in this hospital. Ask your hospital administrator to revoke the redundant invitation.', status=409)
+                return render(request, 'workspaces/invite_conflict.html', {
+                    'message': 'You already have a different role in this hospital. Ask your hospital administrator to revoke the redundant invitation.',
+                }, status=409)
         invite.accepted_by = request.user
         invite.save(update_fields=['accepted_by'])
         if hospital.is_clinic and member.role == ROLES.OWNER:
@@ -254,12 +260,16 @@ def platform_hospitals(request):
         return response
     form = CreateHospitalForm(request.POST if request.method == 'POST' else None)
     if form.is_valid():
-        with transaction.atomic():
-            hospital = form.save()
-            invite = new_invitation(hospital, form.cleaned_data['owner_email'], ROLES.OWNER)
-            audit(request, 'hospital_created', hospital, hospital.pk)
-            audit(request, 'hospital_invitation_created', hospital, invite.pk)
-        return redirect('platform_hospitals')
+        owner_email = form.cleaned_data['owner_email'].strip().lower()
+        if HospitalDriveConnection.objects.filter(owner_email__iexact=owner_email).exists():
+            form.add_error('owner_email', 'This Google account already stores photos for another workspace. Choose a separate Google account.')
+        else:
+            with transaction.atomic():
+                hospital = form.save()
+                invite = new_invitation(hospital, owner_email, ROLES.OWNER)
+                audit(request, 'hospital_created', hospital, hospital.pk)
+                audit(request, 'hospital_invitation_created', hospital, invite.pk)
+            return redirect('platform_hospitals')
     return render(request, 'workspaces/platform.html', {'form': form,
         'hospitals': Hospital.objects.defer('logo').order_by('name')})
 
@@ -279,8 +289,9 @@ def platform_member_groups(hospital):
             if member.role not in roles:
                 continue
             expires = member.capture_expires_at if member.role == ROLES.ASSISTANT else None
-            status = 'Suspended' if not member.active or not member.user.is_active else (
-                'Expired' if expires and expires <= now else 'Active')
+            status = 'Closed' if hospital.deleted_at else (
+                'Suspended' if not member.active or not member.user.is_active else (
+                    'Expired' if expires and expires <= now else 'Active'))
             rows.append({'name': member.user.get_full_name() or member.clinical_name,
                          'email': member.user.email, 'role': member.role_label,
                          'status': status, 'expires': expires})
@@ -333,7 +344,10 @@ def platform_hospital_access(request, hospital_id):
                 hospital.deleted_at = now
                 hospital.save(update_fields=['deleted_at'])
                 hospital.invitations.filter(accepted_by__isnull=True, revoked_at__isnull=True).update(revoked_at=now)
+                hospital.memberships.filter(active=True).update(active=False)
                 HospitalDriveAttempt.objects.filter(hospital=hospital, consumed_at__isnull=True).update(consumed_at=now)
+                if not Patient.objects.filter(hospital=hospital).exists() and not Visit.objects.filter(patient__hospital=hospital).exists():
+                    hospital.drive_connections.all().delete()
                 audit(request, 'hospital_deleted', hospital, hospital.pk)
                 messages.success(request, 'Workspace deleted. Existing records and photographs have been retained.')
                 return redirect('platform_hospitals')
@@ -357,6 +371,8 @@ def platform_hospital_access(request, hospital_id):
                 elif hospital.invitations.filter(email__iexact=email, accepted_by__isnull=True,
                         revoked_at__isnull=True).exclude(role=ROLES.OWNER).exists():
                     form.add_error('owner_email', 'This account already has an invitation for a different role.')
+                elif HospitalDriveConnection.objects.filter(owner_email__iexact=email).exclude(hospital=hospital).exists():
+                    form.add_error('owner_email', 'This Google account already stores photos for another workspace. Choose a separate Google account.')
                 else:
                     invite = new_invitation(hospital, email, ROLES.OWNER)
                     audit(request, 'hospital_owner_invited', hospital, invite.pk)
