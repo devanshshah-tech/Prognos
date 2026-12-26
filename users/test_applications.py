@@ -87,7 +87,7 @@ class ApplicationTests(TestCase):
 
     def test_actual_google_callback_only_allows_new_applicant_via_application_intent(self):
         page = self.client.get(reverse('workspace_interest'))
-        self.assertContains(page, 'dedicated Gmail account for your hospital')
+        self.assertContains(page, 'creating and signing in through a new Gmail account')
         self.assertContains(page, 'most free storage')
         self.assertContains(page, '₹1,999')
         self.assertContains(page, '₹9,999')

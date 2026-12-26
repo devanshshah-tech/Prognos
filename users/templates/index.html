@@ -176,7 +176,7 @@
         {% endif %}
         {% if workspace.can_capture or workspace.personal or workspace.organization %}
           {% if not workspace.available %}
-            <p class="notice notice-warning">{% if not workspace.clinical_enabled %}Clinical tools for {{ workspace.hospital.name }} are awaiting activation. {% if not workspace.storage_ready %}{% if workspace.is_owner %}<a href="{% url 'hospital_drive_settings' workspace.hospital.pk %}">Connect photo storage</a>{% else %}Ask a hospital administrator to connect photo storage{% endif %} and select an active default treating doctor in Hospital settings.{% else %}Select an active default treating doctor in Hospital settings.{% endif %}{% else %}Sign in with your authenticator to use the clinical tools for {{ workspace.hospital.name }}.{% endif %}</p>
+            <p class="notice notice-warning">{% if not workspace.clinical_enabled %}Clinical tools for {{ workspace.hospital.name }} are awaiting activation. {% if not workspace.storage_ready %}{% if workspace.is_owner %}Click <a href="{% url 'hospital_drive_settings' workspace.hospital.pk %}"><strong>Photo storage</strong></a> to connect Google Drive using your same Gmail account{% else %}Ask a hospital administrator to connect photo storage{% endif %} and select an active default treating doctor in Hospital settings.{% else %}Select an active default treating doctor in Hospital settings.{% endif %}{% else %}Sign in with your authenticator to use the clinical tools for {{ workspace.hospital.name }}.{% endif %}</p>
           {% endif %}
           {% if workspace.can_capture %}
             <div class="actions">

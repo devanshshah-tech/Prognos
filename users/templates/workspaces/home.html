@@ -17,7 +17,7 @@
   </div>
 
   {% if clinic_owner and not clinical_ready %}
-    <p class="notice notice-warning">Connect Google Drive to activate your clinical tools.</p>
+    <p class="notice notice-warning">Click <a href="{% url 'hospital_drive_settings' hospital.pk %}"><strong>Photo storage</strong></a> below to connect Google Drive using your same Gmail account and activate your clinical tools.</p>
   {% endif %}
 
   <div class="action-grid">
