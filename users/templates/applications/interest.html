@@ -3,18 +3,37 @@
 {% block title %}Get PROGNOS{% endblock %}
 {% block content %}
 <section class="card">
-  <h1>Get PROGNOS</h1>
+  <div class="records-heading">
+    <div>
+      <p class="eyebrow">New workspace</p>
+      <h1>Get PROGNOS</h1>
+    </div>
+    <a class="button secondary button-sm" href="{% url 'index' %}">Back to home</a>
+  </div>
   <p>Use a Google account that has no membership or pending invitation at any hospital or clinic on PROGNOS. If you already have access, use a different account.</p>
   <p>Patient photos will use storage in your Google Drive. Consider creating a dedicated Gmail account for your hospital or choosing the eligible Gmail account with the most free storage.</p>
   <p>Choose the workspace that suits your practice. Prices are one-time payments.</p>
-  <p class="notice">Registration preview. {% if not email_configured %}Email verification and payment collection are currently unavailable.{% else %}Payment collection is currently unavailable.{% endif %}</p>
-  <div class="actions">
-    <div class="card"><h2>Clinic</h2><p><strong>₹{{ prices.clinic }}</strong></p><p>One treating doctor, optional assistants, treatment sites and private Google Drive storage.</p></div>
-    <div class="card"><h2>Hospital</h2><p><strong>₹{{ prices.hospital }}</strong></p><p>Multiple treating doctors and administrators, assistant access, treatment sites and private Google Drive storage.</p></div>
+  {% if manual_qr_enabled %}
+    <p class="notice">Temporary UPI QR payment is available. After submitting your application, pay the exact amount using the QR code and enter your sender name for manual verification.</p>
+  {% else %}
+    <p class="notice">Registration preview. {% if not email_configured %}Email verification and payment collection are currently unavailable.{% else %}Payment collection is currently unavailable.{% endif %}</p>
+  {% endif %}
+  <div class="action-grid" style="margin: 1.25rem 0;">
+    <div class="card-subtle">
+      <h2>Clinic</h2>
+      <p style="font-size: 1.4rem; font-weight: 750; color: var(--accent); margin-bottom: 0.4rem;">₹{{ prices.clinic }}</p>
+      <p class="muted">One treating doctor, optional assistants, treatment sites and private Google Drive storage.</p>
+    </div>
+    <div class="card-subtle">
+      <h2>Hospital</h2>
+      <p style="font-size: 1.4rem; font-weight: 750; color: var(--accent); margin-bottom: 0.4rem;">₹{{ prices.hospital }}</p>
+      <p class="muted">Multiple treating doctors and administrators, assistant access, treatment sites and private Google Drive storage.</p>
+    </div>
   </div>
   {% url 'workspace_applications' as application_url %}
-  {% if user.is_authenticated %}<a class="button" href="{{ application_url }}">Continue application</a>
-  {% else %}<a class="button" href="{% provider_login_url 'google' next=application_url %}">Continue with Google</a>{% endif %}
-  <a class="button secondary" href="{% url 'index' %}">Back to home</a>
+  <div class="actions">
+    {% if user.is_authenticated %}<a class="button" href="{{ application_url }}">Continue application</a>
+    {% else %}<a class="button" href="{% provider_login_url 'google' next=application_url %}">Continue with Google</a>{% endif %}
+  </div>
 </section>
 {% endblock %}

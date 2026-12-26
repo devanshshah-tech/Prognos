@@ -283,3 +283,91 @@ class ApplicationTests(TestCase):
             self.assertEqual(send.call_count, 5)
         application.refresh_from_db()
         self.assertIsNone(application.email_verified_at)
+
+    def test_manual_upi_qr_flow_and_authorization(self):
+        tiny_png = (
+            'data:image/png;base64,'
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+        )
+        applicant = self.user('qr-applicant')
+        other = self.user('qr-other')
+        operator = self.user('qr-operator', mfa=True)
+        PlatformAdministrator.objects.create(email=operator.email, google_subject='subject-qr-operator')
+        client = self.login(applicant)
+        application = self.create_application(client, 'clinic')
+        detail = reverse('workspace_application', args=[application.pk])
+        qr_url = reverse('workspace_application_qr', args=[application.pk])
+        verify_url = reverse('verify_manual_application_payment', args=[application.pk])
+        grant_url = reverse('grant_application_access', args=[application.pk])
+
+        # Disabled by default: QR hidden, 404 on QR route, manual actions rejected.
+        self.assertEqual(client.get(qr_url).status_code, 404)
+        self.assertEqual(client.post(detail, {'action': 'submit_manual_payment', 'sender_name': 'Dr. Test'}).status_code, 400)
+        self.assertEqual(self.login(operator, mfa=True).post(verify_url, {'confirm_receipt': str(application.pk)}).status_code, 404)
+
+        with override_settings(
+            MANUAL_UPI_QR_ENABLED=True,
+            MANUAL_UPI_QR_IMAGE_DATA=tiny_png,
+            MANUAL_UPI_PAYEE_NAME='Clinic Payee',
+            APPLICATION_EMAIL_API_KEY='',
+        ):
+            # Available even while email verification is disabled.
+            interest = client.get(reverse('workspace_interest'))
+            self.assertContains(interest, 'Temporary UPI QR payment is available.')
+            page = client.get(detail)
+            self.assertContains(page, qr_url)
+            self.assertContains(page, 'Clinic Payee')
+            self.assertContains(page, '₹1999')
+
+            # QR endpoint is private (no-store, nosniff) and scoped to owner or MFA platform admin.
+            qr_resp = client.get(qr_url)
+            self.assertEqual(qr_resp.status_code, 200)
+            self.assertEqual(qr_resp['Content-Type'], 'image/png')
+            self.assertIn('no-store', qr_resp['Cache-Control'])
+            self.assertEqual(qr_resp['X-Content-Type-Options'], 'nosniff')
+            self.assertEqual(self.login(other).get(qr_url).status_code, 404)
+            self.assertEqual(self.login(operator).get(qr_url).status_code, 403)  # MFA required
+            self.assertEqual(self.login(operator, mfa=True).get(qr_url).status_code, 200)
+
+            # Invalid sender name is rejected.
+            self.assertEqual(client.post(detail, {'action': 'submit_manual_payment', 'sender_name': ''}).status_code, 200)
+            application.refresh_from_db()
+            self.assertIsNone(application.manual_payment_submitted_at)
+
+            # Applicant submits sender name + optional UTR; cannot self-verify or grant.
+            self.assertRedirects(
+                client.post(detail, {'action': 'submit_manual_payment', 'sender_name': 'Asha Clinic', 'reference': 'UTR123456'}),
+                detail,
+            )
+            application.refresh_from_db()
+            self.assertEqual(application.manual_payment_sender_name, 'Asha Clinic')
+            self.assertEqual(application.manual_payment_reference, 'UTR123456')
+            self.assertIsNotNone(application.manual_payment_submitted_at)
+            self.assertFalse(application.manual_payment_verified)
+            self.assertFalse(application.can_grant_access)
+            self.assertEqual(client.post(verify_url, {'confirm_receipt': str(application.pk)}).status_code, 403)
+            self.assertEqual(self.login(operator).post(verify_url, {'confirm_receipt': str(application.pk)}).status_code, 403)
+
+            # Platform admin with MFA sees details, must confirm checkbox, then verifies.
+            platform = self.login(operator, mfa=True)
+            listing = platform.get(reverse('platform_applications'))
+            self.assertContains(listing, 'Asha Clinic')
+            self.assertContains(listing, 'UTR123456')
+            self.assertEqual(platform.post(verify_url).status_code, 400)
+            self.assertRedirects(
+                platform.post(verify_url, {'confirm_receipt': str(application.pk)}),
+                reverse('platform_applications'),
+            )
+            application.refresh_from_db()
+            self.assertTrue(application.manual_payment_verified)
+            self.assertEqual(application.manual_payment_verified_by, operator)
+            self.assertFalse(ApplicationPayment.objects.filter(application=application).exists())
+
+            # Grant Access works idempotently with manual verification and without email verification.
+            with patch('users.application_views.send_application_email', return_value=False):
+                self.assertRedirects(platform.post(grant_url), reverse('platform_applications'))
+                self.assertRedirects(platform.post(grant_url), reverse('platform_applications'))
+            application.refresh_from_db()
+            self.assertIsNotNone(application.approved_invitation_id)
+            self.assertEqual(application.approved_invitation.hospital.workspace_type, Hospital.Type.CLINIC)
+            self.assertFalse(application.email_verified_at)

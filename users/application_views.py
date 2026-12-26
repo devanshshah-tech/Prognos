@@ -1,3 +1,5 @@
+import base64
+import binascii
 from datetime import timedelta
 import secrets
 
@@ -9,7 +11,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.http import Http404, HttpResponseBadRequest
+from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
@@ -36,6 +38,59 @@ class ApplicationForm(forms.ModelForm):
 class VerificationForm(forms.Form):
     code = forms.RegexField(regex=r'^[0-9]{6}$', label='Email verification code', max_length=6,
                             widget=forms.TextInput(attrs={'inputmode': 'numeric', 'autocomplete': 'one-time-code'}))
+
+
+class ManualPaymentForm(forms.Form):
+    sender_name = forms.CharField(
+        max_length=150,
+        label='Sender name (as shown in your UPI app)',
+        help_text='Used by the administrator to match your payment in HDFC.',
+    )
+    reference = forms.CharField(
+        max_length=100,
+        required=False,
+        label='UPI reference / UTR number (optional)',
+        help_text='Helps speed up manual confirmation if available.',
+    )
+
+
+MAX_MANUAL_QR_BYTES = 2 * 1024 * 1024
+
+
+def manual_qr_enabled():
+    return bool(settings.MANUAL_UPI_QR_ENABLED)
+
+
+def decode_manual_qr_image():
+    raw = (settings.MANUAL_UPI_QR_IMAGE_DATA or '').strip()
+    if not raw:
+        return None, None
+    if raw.startswith('data:'):
+        try:
+            header, payload = raw.split(',', 1)
+        except ValueError:
+            return None, None
+        if ';base64' not in header:
+            return None, None
+        raw = payload.strip()
+    try:
+        data = base64.b64decode(raw, validate=True)
+    except (binascii.Error, ValueError):
+        return None, None
+    if not data or len(data) > MAX_MANUAL_QR_BYTES:
+        return None, None
+    if data.startswith(b'\x89PNG\r\n\x1a\n'):
+        return data, 'image/png'
+    if data.startswith(b'\xff\xd8\xff'):
+        return data, 'image/jpeg'
+    if data[:4] == b'RIFF' and data[8:12] == b'WEBP':
+        return data, 'image/webp'
+    return None, None
+
+
+def manual_qr_configured():
+    data, _ = decode_manual_qr_image()
+    return data is not None
 
 
 def require_applications_enabled():
@@ -80,7 +135,8 @@ def interest(request):
         if already_associated(request.user, email, subject):
             return render(request, 'applications/associated.html', status=403)
     return render(request, 'applications/interest.html', {'prices': PRICE_LABELS,
-                                                         'email_configured': application_email_configured()})
+                                                         'email_configured': application_email_configured(),
+                                                         'manual_qr_enabled': manual_qr_enabled()})
 
 
 @login_required
@@ -176,19 +232,63 @@ def application_detail(request, application_id):
     application = get_object_or_404(records, pk=application_id)
     if not application.approved_invitation_id and already_associated(request.user, email, subject):
         return render(request, 'applications/associated.html', status=403)
-    edit_form = ApplicationForm(instance=application) if not application.email_verified_at else None
+    edit_form = ApplicationForm(instance=application) if not (application.email_verified_at or application.manual_payment_verified) else None
+    manual_form = ManualPaymentForm(initial={
+        'sender_name': application.manual_payment_sender_name,
+        'reference': application.manual_payment_reference,
+    })
+    qr_enabled = manual_qr_enabled()
+    qr_configured = qr_enabled and manual_qr_configured()
+    payee_name = (settings.MANUAL_UPI_PAYEE_NAME or '').strip()
+
+    def render_detail():
+        return render(request, 'applications/detail.html', {
+            'application': application,
+            'form': form,
+            'edit_form': edit_form,
+            'manual_form': manual_form,
+            'manual_qr_enabled': qr_enabled,
+            'manual_qr_configured': qr_configured,
+            'manual_payee_name': payee_name,
+            'display_role': 'Applicant',
+            'email_configured': application_email_configured(),
+        })
+
     if request.method == 'POST':
         code_to_send = None
         with transaction.atomic():
             application = get_object_or_404(records.select_for_update(), pk=application_id)
-            if application.email_verified_at:
+            if application.approved_invitation_id:
                 return redirect('workspace_application', application_id=application_id)
             action = request.POST.get('action')
+            if action == 'submit_manual_payment':
+                if not qr_enabled:
+                    return HttpResponseBadRequest('Manual QR payment is not enabled.')
+                if application.manual_payment_verified:
+                    messages.info(request, 'Your payment has already been verified.')
+                    return redirect('workspace_application', application_id=application_id)
+                manual_form = ManualPaymentForm(request.POST)
+                if not manual_form.is_valid():
+                    return render_detail()
+                application.manual_payment_sender_name = manual_form.cleaned_data['sender_name'].strip()
+                application.manual_payment_reference = manual_form.cleaned_data['reference'].strip()
+                application.manual_payment_submitted_at = timezone.now()
+                application.save(update_fields=[
+                    'manual_payment_sender_name',
+                    'manual_payment_reference',
+                    'manual_payment_submitted_at',
+                ])
+                audit(request, 'workspace_application_manual_payment_submitted', object_id=application.pk)
+                messages.success(request, 'Payment details submitted. A platform administrator will verify receipt.')
+                return redirect('workspace_application', application_id=application_id)
+            if application.email_verified_at:
+                return redirect('workspace_application', application_id=application_id)
             if action == 'edit':
+                if application.manual_payment_verified:
+                    return HttpResponseBadRequest('Application details cannot be changed after payment verification.')
                 edit_form = ApplicationForm(request.POST, instance=application)
                 if not edit_form.is_valid():
-                    return render(request, 'applications/detail.html', {'application': application, 'form': form,
-                        'edit_form': edit_form, 'display_role': 'Applicant', 'email_configured': application_email_configured()})
+                    return render_detail()
                 application = edit_form.save(commit=False)
                 application.amount_paise = PRICE_PAISE[application.workspace_type]
                 application.save(update_fields=[*edit_form.fields, 'amount_paise'])
@@ -201,8 +301,7 @@ def application_detail(request, application_id):
                 if form.is_valid():
                     verify_code(request, application, form.cleaned_data['code'])
                 else:
-                    return render(request, 'applications/detail.html', {'application': application, 'form': form,
-                        'edit_form': edit_form, 'display_role': 'Applicant', 'email_configured': application_email_configured()})
+                    return render_detail()
             else:
                 return HttpResponseBadRequest('Unknown application action.')
         if code_to_send is not None:
@@ -212,8 +311,38 @@ def application_detail(request, application_id):
             else:
                 messages.error(request, 'We could not confirm email delivery. Try requesting another code in one minute.')
         return redirect('workspace_application', application_id=application_id)
-    return render(request, 'applications/detail.html', {'application': application, 'form': form,
-        'edit_form': edit_form, 'display_role': 'Applicant', 'email_configured': application_email_configured()})
+    return render_detail()
+
+
+@login_required
+@never_cache
+@require_GET
+def application_payment_qr(request, application_id):
+    require_applications_enabled()
+    if not manual_qr_enabled():
+        raise Http404
+    if is_platform_admin(request):
+        if response := mfa_required(request):
+            return response
+        get_object_or_404(WorkspaceApplication, pk=application_id)
+    else:
+        email, subject = applicant_identity(request)
+        application = get_object_or_404(
+            WorkspaceApplication,
+            pk=application_id,
+            user=request.user,
+            google_subject=subject,
+            email=email,
+        )
+        if not application.approved_invitation_id and already_associated(request.user, email, subject):
+            raise PermissionDenied
+    data, content_type = decode_manual_qr_image()
+    if data is None:
+        raise Http404
+    response = HttpResponse(data, content_type=content_type)
+    response['Cache-Control'] = 'no-store'
+    response['X-Content-Type-Options'] = 'nosniff'
+    return response
 
 
 @login_required
@@ -225,9 +354,39 @@ def platform_applications(request):
         raise PermissionDenied
     if response := mfa_required(request):
         return response
-    records = WorkspaceApplication.objects.select_related('payment', 'approved_invitation__hospital').defer(
-        'approved_invitation__hospital__logo').order_by('-created_at')
-    return render(request, 'applications/platform.html', {'applications': records})
+    records = WorkspaceApplication.objects.select_related(
+        'payment', 'approved_invitation__hospital', 'manual_payment_verified_by'
+    ).defer('approved_invitation__hospital__logo').order_by('-created_at')
+    return render(request, 'applications/platform.html', {
+        'applications': records,
+        'manual_qr_enabled': manual_qr_enabled(),
+    })
+
+
+@login_required
+@require_POST
+def verify_manual_application_payment(request, application_id):
+    require_applications_enabled()
+    if not manual_qr_enabled():
+        raise Http404
+    if not is_platform_admin(request):
+        raise PermissionDenied
+    if response := mfa_required(request):
+        return response
+    if request.POST.get('confirm_receipt') != str(application_id):
+        return HttpResponseBadRequest('Confirm that the payment was received before verifying.')
+    with transaction.atomic():
+        application = get_object_or_404(WorkspaceApplication.objects.select_for_update(), pk=application_id)
+        if application.approved_invitation_id or application.manual_payment_verified:
+            return redirect('platform_applications')
+        if not application.manual_payment_submitted_at or not application.manual_payment_sender_name:
+            return HttpResponseBadRequest('No manual payment submission is waiting for verification.')
+        application.manual_payment_verified_at = timezone.now()
+        application.manual_payment_verified_by = request.user
+        application.save(update_fields=['manual_payment_verified_at', 'manual_payment_verified_by'])
+        audit(request, 'workspace_application_manual_payment_verified', object_id=application.pk)
+    messages.success(request, 'Manual payment verified. You can now grant access.')
+    return redirect('platform_applications')
 
 
 @login_required
@@ -243,9 +402,11 @@ def grant_application_access(request, application_id):
         if application.approved_invitation_id:
             return redirect('platform_applications')
         payment = ApplicationPayment.objects.select_for_update().filter(application=application).first()
-        if not (application.email_verified_at and payment and payment.live_mode and not payment.refunded_at
-                and payment.currency == 'INR' and payment.amount_paise == application.amount_paise):
-            return HttpResponseBadRequest('A verified live payment and confirmed email are required.')
+        provider_ok = bool(application.email_verified_at and payment and payment.live_mode and not payment.refunded_at
+                           and payment.currency == 'INR' and payment.amount_paise == application.amount_paise)
+        manual_ok = bool(manual_qr_enabled() and application.manual_payment_verified)
+        if not (provider_ok or manual_ok):
+            return HttpResponseBadRequest('A verified payment is required.')
         account = SocialAccount.objects.filter(user=application.user, provider='google', uid=application.google_subject).first()
         profile = (account.extra_data or {}) if account else {}
         if not (application.user.is_active and isinstance(profile.get('email'), str)

@@ -2,27 +2,69 @@
 {% block title %}Workspace application{% endblock %}
 {% block content %}
 <section class="card">
-  <h1>{{ application.workspace_name }}</h1>
-  <p>{{ application.get_workspace_type_display }} &middot; ₹{{ application.amount_rupees }} one-time payment</p>
-  <p>{{ application.first_name }} {{ application.last_name }} &middot; {{ application.email }}</p>
-  <p><strong>{{ application.status_label }}</strong></p>
+  <div class="records-heading">
+    <div>
+      <p class="eyebrow">Workspace application</p>
+      <h1>{{ application.workspace_name }}</h1>
+      <p class="records-context"><span class="status-pill {% if application.approved_invitation_id or application.manual_payment_verified %}is-active{% elif application.manual_payment_submitted_at %}is-warning{% else %}is-info{% endif %}"><strong>{{ application.status_label }}</strong></span></p>
+    </div>
+    <a class="button secondary button-sm" href="{% url 'index' %}">Back to home</a>
+  </div>
+  <dl class="meta-grid">
+    <div class="meta-item"><dt>Plan</dt><dd>{{ application.get_workspace_type_display }}</dd></div>
+    <div class="meta-item"><dt>One-time amount</dt><dd class="tabular">₹{{ application.amount_rupees }}</dd></div>
+    <div class="meta-item"><dt>Applicant</dt><dd>{{ application.first_name }} {{ application.last_name }}</dd></div>
+    <div class="meta-item"><dt>Google email</dt><dd>{{ application.email }}</dd></div>
+  </dl>
+
   {% if application.approved_invitation_id %}
-    <p>Access has been granted. Open your workspace invitations to continue setup.</p>
-    <a class="button" href="{% url 'workspace_list' %}">Open workspaces</a>
-  {% elif not application.email_verified_at %}
-    <p>Confirm access to the Google email address before payment.</p>
-    <details{% if edit_form.errors %} open{% endif %}><summary>Edit application details</summary>
-      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="edit">{{ edit_form.as_p }}<button>Save details</button></form>
-    </details>
-    {% if email_configured %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="send"><button>Send verification code</button></form>
-    {% else %}<p class="notice">Your application is saved. Email verification is currently unavailable.</p><button disabled>Send verification code</button>{% endif %}
-    {% if application.otp_sent_at %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="verify">{{ form.as_p }}<button>Verify email</button></form>{% endif %}
+    <p class="notice">Access has been granted. Open your workspace invitations to continue setup.</p>
+    <div class="actions"><a class="button" href="{% url 'workspace_list' %}">Open workspaces</a></div>
   {% elif application.can_grant_access %}
-    <p>Your payment has been confirmed. Your application is awaiting platform administrator approval.</p>
+    <p class="notice">Your payment has been confirmed. Your application is awaiting platform administrator approval.</p>
   {% else %}
-    <p>Your email is verified. Payment collection is not yet available. Your application is saved.</p>
-    <button disabled>Continue to payment</button>
+    {% if edit_form %}
+      <details{% if edit_form.errors %} open{% endif %}><summary>Edit application details</summary>
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="edit">{{ edit_form.as_p }}<button>Save details</button></form>
+      </details>
+    {% endif %}
+
+    {% if manual_qr_enabled %}
+      <div class="subsection">
+        <h3>Pay by UPI QR code</h3>
+        <p class="muted">Scan the QR code below using any UPI app (Google Pay, PhonePe, Paytm, etc.) and pay exactly <strong>₹{{ application.amount_rupees }}</strong>{% if manual_payee_name %} to <strong>{{ manual_payee_name }}</strong>{% endif %}.</p>
+        {% if manual_qr_configured %}
+          <div style="display: flex; justify-content: center; margin: 1rem 0;">
+            <img src="{% url 'workspace_application_qr' application.pk %}" alt="UPI payment QR code" style="width: min(100%, 280px); height: auto; border: 1px solid var(--line); border-radius: var(--radius-md); background: #fff; padding: 0.75rem;">
+          </div>
+        {% else %}
+          <p class="notice notice-warning">The payment QR image is temporarily unavailable. Contact the administrator before paying.</p>
+        {% endif %}
+        {% if application.manual_payment_submitted_at %}
+          <p class="notice">Payment details submitted for <strong>{{ application.manual_payment_sender_name }}</strong>{% if application.manual_payment_reference %} (Ref: <span class="mono">{{ application.manual_payment_reference }}</span>){% endif %}. A platform administrator will verify receipt before granting access.</p>
+        {% endif %}
+        <div class="card-subtle" style="margin-top: 1rem;">
+          <p style="margin-bottom: 0.65rem;"><strong>After paying, submit your sender name for manual verification:</strong></p>
+          <form method="post">{% csrf_token %}
+            <input type="hidden" name="action" value="submit_manual_payment">
+            {{ manual_form.as_p }}
+            <button>{% if application.manual_payment_submitted_at %}Update payment details{% else %}I have paid — submit for verification{% endif %}</button>
+          </form>
+        </div>
+      </div>
+    {% elif not application.email_verified_at %}
+      <div class="subsection">
+        <p>Confirm access to the Google email address before payment.</p>
+        {% if email_configured %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="send"><button>Send verification code</button></form>
+        {% else %}<p class="notice">Your application is saved. Email verification is currently unavailable.</p><button disabled>Send verification code</button>{% endif %}
+        {% if application.otp_sent_at %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="verify">{{ form.as_p }}<button>Verify email</button></form>{% endif %}
+      </div>
+    {% else %}
+      <div class="subsection">
+        <p>Your email is verified. Payment collection is not yet available. Your application is saved.</p>
+        <button disabled>Continue to payment</button>
+      </div>
+    {% endif %}
   {% endif %}
-  <a class="button secondary" href="{% url 'index' %}">Back to home</a>
 </section>
 {% endblock %}

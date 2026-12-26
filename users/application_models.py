@@ -32,6 +32,12 @@ class WorkspaceApplication(models.Model):
     approved_at = models.DateTimeField(null=True, blank=True)
     approved_invitation = models.OneToOneField(HospitalInvitation, on_delete=models.PROTECT,
                                                null=True, blank=True, related_name='application')
+    manual_payment_sender_name = models.CharField(max_length=150, blank=True)
+    manual_payment_reference = models.CharField(max_length=100, blank=True)
+    manual_payment_submitted_at = models.DateTimeField(null=True, blank=True)
+    manual_payment_verified_at = models.DateTimeField(null=True, blank=True)
+    manual_payment_verified_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+                                                   null=True, blank=True, related_name='+')
 
     class Meta:
         constraints = [
@@ -46,6 +52,10 @@ class WorkspaceApplication(models.Model):
     def amount_rupees(self):
         return self.amount_paise // 100
 
+    @property
+    def manual_payment_verified(self):
+        return bool(self.manual_payment_verified_at and self.manual_payment_sender_name)
+
     def verified_payment(self):
         payment = getattr(self, 'payment', None)
         return bool(payment and payment.live_mode and payment.captured_at and not payment.refunded_at
@@ -53,12 +63,20 @@ class WorkspaceApplication(models.Model):
 
     @property
     def can_grant_access(self):
-        return bool(self.email_verified_at and not self.approved_invitation_id and self.verified_payment())
+        if self.approved_invitation_id:
+            return False
+        if self.email_verified_at and self.verified_payment():
+            return True
+        return bool(settings.MANUAL_UPI_QR_ENABLED and self.manual_payment_verified)
 
     @property
     def status_label(self):
         if self.approved_invitation_id:
             return 'Approved'
+        if self.manual_payment_verified:
+            return 'Payment verified (manual) · Awaiting approval'
+        if self.manual_payment_submitted_at:
+            return 'Payment submitted · Awaiting manual verification'
         if not self.email_verified_at:
             return 'Awaiting email verification'
         if self.verified_payment():

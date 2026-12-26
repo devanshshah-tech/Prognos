@@ -2,21 +2,66 @@
 {% block title %}Applications &amp; Payments{% endblock %}
 {% block content %}
 <section class="card">
-  <h1>Applications &amp; Payments</h1>
-  <a href="{% url 'index' %}">Back to home</a>
+  <div class="records-heading">
+    <div>
+      <p class="eyebrow">Platform</p>
+      <h1>Applications &amp; Payments</h1>
+    </div>
+    <a class="button secondary button-sm" href="{% url 'index' %}">Back to home</a>
+  </div>
+
   {% for application in applications %}
-    <section class="card">
-      <h2>{{ application.workspace_name }}</h2>
-      <p>{{ application.get_workspace_type_display }} &middot; ₹{{ application.amount_rupees }}</p>
-      <p>{{ application.first_name }} {{ application.last_name }} &middot; {{ application.email }}</p>
-      <p>{{ application.city }}{% if application.contact_number %} &middot; {{ application.contact_number }}{% endif %}</p>
-      <p>{{ application.status_label }}</p>
-      {% if application.can_grant_access %}
-      <form method="post" action="{% url 'grant_application_access' application.pk %}">{% csrf_token %}<button>Grant Access</button></form>
-      {% elif application.approved_invitation_id %}
-      <a href="{% url 'platform_hospital_access' application.approved_invitation.hospital_id %}">Manage workspace</a>
-      {% else %}<button disabled>Grant Access</button>{% endif %}
+    <section class="card-subtle" style="margin-top: 1rem;">
+      <div class="records-heading" style="margin-bottom: 0.4rem;">
+        <div>
+          <h2 style="margin-bottom: 0.2rem;">{{ application.workspace_name }}</h2>
+          <p class="records-context"><span class="status-pill {% if application.approved_invitation_id or application.manual_payment_verified %}is-active{% elif application.manual_payment_submitted_at %}is-warning{% else %}is-info{% endif %}">{{ application.status_label }}</span></p>
+        </div>
+        <strong style="font-size: 1.15rem; color: var(--accent);" class="tabular">₹{{ application.amount_rupees }}</strong>
+      </div>
+      <dl class="meta-grid">
+        <div class="meta-item"><dt>Plan</dt><dd>{{ application.get_workspace_type_display }}</dd></div>
+        <div class="meta-item"><dt>Applicant</dt><dd>{{ application.first_name }} {{ application.last_name }}</dd></div>
+        <div class="meta-item"><dt>Email</dt><dd>{{ application.email }}</dd></div>
+        <div class="meta-item"><dt>City</dt><dd>{{ application.city }}{% if application.contact_number %} &middot; {{ application.contact_number }}{% endif %}</dd></div>
+      </dl>
+
+      {% if application.manual_payment_submitted_at %}
+        <div class="notice{% if not application.manual_payment_verified %} notice-warning{% endif %}">
+          <strong>UPI sender name:</strong> {{ application.manual_payment_sender_name }}
+          {% if application.manual_payment_reference %} &middot; <strong>Ref / UTR:</strong> <span class="mono">{{ application.manual_payment_reference }}</span>{% endif %}
+          &middot; <span class="tabular">Submitted {{ application.manual_payment_submitted_at|date:"j M Y, H:i T" }}</span>
+          {% if application.manual_payment_verified_at %}
+            <br><strong>Verified manually</strong> on <span class="tabular">{{ application.manual_payment_verified_at|date:"j M Y, H:i T" }}</span>
+          {% endif %}
+        </div>
+      {% endif %}
+
+      <div class="actions">
+        {% if manual_qr_enabled and not application.approved_invitation_id and not application.manual_payment_verified and application.manual_payment_submitted_at %}
+          <form method="post" action="{% url 'verify_manual_application_payment' application.pk %}">
+            {% csrf_token %}
+            <p style="margin: 0 0 0.5rem;">
+              <input type="checkbox" id="confirm-receipt-{{ application.pk }}" name="confirm_receipt" value="{{ application.pk }}" required>
+              <label for="confirm-receipt-{{ application.pk }}">I confirmed ₹{{ application.amount_rupees }} from {{ application.manual_payment_sender_name }} in the HDFC app</label>
+            </p>
+            <button class="secondary button-sm">Confirm payment received</button>
+          </form>
+        {% endif %}
+        {% if application.can_grant_access %}
+          <form method="post" action="{% url 'grant_application_access' application.pk %}">{% csrf_token %}<button>Grant Access</button></form>
+        {% elif application.approved_invitation_id %}
+          <a class="button secondary button-sm" href="{% url 'platform_hospital_access' application.approved_invitation.hospital_id %}">Manage workspace</a>
+        {% else %}
+          <button disabled>Grant Access</button>
+        {% endif %}
+      </div>
     </section>
-  {% empty %}<p>No applications yet.</p>{% endfor %}
+  {% empty %}
+    <div class="empty-state">
+      <strong>No applications yet</strong>
+      <span>New workspace applications will appear here for review.</span>
+    </div>
+  {% endfor %}
 </section>
 {% endblock %}
