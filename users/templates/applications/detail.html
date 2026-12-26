@@ -9,7 +9,6 @@
   {% if application.approved_invitation_id %}
     <p>Access has been granted. Open your workspace invitations to continue setup.</p>
     <a class="button" href="{% url 'workspace_list' %}">Open workspaces</a>
-    <a class="button secondary" href="{% url 'workspace_applications' %}">Apply for another workspace</a>
   {% elif not application.email_verified_at %}
     <p>Confirm access to the Google email address before payment.</p>
     <details{% if edit_form.errors %} open{% endif %}><summary>Edit application details</summary>

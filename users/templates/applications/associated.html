@@ -1,0 +1,9 @@
+{% extends 'base_entrance.html' %}
+{% block title %}Use a different Google account{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Use a different Google account</h1>
+  <p>This account already has access or a pending invitation. To apply for a new hospital or clinic, sign out and choose a Google account that is not associated with another workspace.</p>
+  <a class="button" href="{% url 'index' %}">Back to home</a>
+</section>
+{% endblock %}

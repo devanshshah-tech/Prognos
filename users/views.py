@@ -24,9 +24,9 @@ from .case_numbers import ANAND, TF
 from .models import Patient, Photo, AuditEvent, Visit, Hospital, HospitalDriveConnection, HospitalMembership, HospitalEvent
 from .services import compress_photos, open_photo, photo_thumbnail, save_submission
 from .workspace_access import (
-    active_memberships, allowed_visits, can_manage_staff, can_review_hospital_visits, can_capture_visits, can_review_organization, clinical_membership,
+    active_memberships, already_associated, allowed_visits, can_manage_staff, can_review_hospital_visits, can_capture_visits, can_review_organization, clinical_membership,
     meets_workspace_mfa, hospital_clinical_enabled, platform_selected_hospital, platform_status,
-    uses_original_anand_capture, workspace_clinical_available, workspace_display_role, workspace_label,
+    uses_original_anand_capture, verified_google_accounts, workspace_clinical_available, workspace_display_role, workspace_label,
 )
 from .workspace_forms import AnandCaptureForm, HospitalCaptureForm
 from .identity import display_name, display_role
@@ -126,10 +126,16 @@ def index(request):
             if can_manage_legacy_access(request.user) and not doctor_only and not any(
                     workspace['legacy_access'] for workspace in admin_workspaces):
                 legacy_access_url = reverse('legacy_assistant_access')
+    show_applications = False
+    if settings.WORKSPACE_APPLICATIONS_ENABLED and request.user.is_authenticated and not (
+            platform or workspace_role or submit or review or legacy_access_url):
+        accounts = verified_google_accounts(request)
+        if len(accounts) == 1:
+            email, subject = next(iter(accounts.items()))
+            show_applications = not already_associated(request.user, email, subject)
     return render(request, 'index.html', {'can_submit': submit, 'can_review': review, 'platform_status': platform,
         'applications_enabled': settings.WORKSPACE_APPLICATIONS_ENABLED,
-        'show_applications': settings.WORKSPACE_APPLICATIONS_ENABLED and not (
-            platform or workspace_role or submit or review or legacy_access_url),
+        'show_applications': show_applications,
         'workspace_role': workspace_role, 'workspace_label': workspace_label(memberships),
         'hospital': hospital, 'doctor_only': doctor_only,
         'legacy_access_url': legacy_access_url,

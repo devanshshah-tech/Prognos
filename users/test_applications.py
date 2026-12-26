@@ -10,7 +10,7 @@ from django.test import Client, RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import ApplicationPayment, Hospital, HospitalInvitation, PlatformAdministrator, WorkspaceApplication
+from .models import ApplicationPayment, Hospital, HospitalInvitation, HospitalMembership, PlatformAdministrator, WorkspaceApplication
 
 
 @override_settings(WORKSPACE_APPLICATIONS_ENABLED=True,
@@ -56,6 +56,24 @@ class ApplicationTests(TestCase):
     def test_prospective_applicant_can_resume_from_home(self):
         client = self.login(self.user('prospective'))
         self.assertContains(client.get(reverse('index')), reverse('workspace_interest'))
+
+    def test_associated_accounts_cannot_apply_or_resume_even_with_direct_urls(self):
+        user = self.user('associated')
+        client = self.login(user)
+        application = self.create_application(client)
+        hospital = Hospital.objects.create(name='Synthetic Existing Clinic', workspace_type=Hospital.Type.CLINIC)
+        invitation = HospitalInvitation.objects.create(hospital=hospital, email=user.email.upper(), role='assistant')
+        url = reverse('workspace_applications')
+        self.assertEqual(client.get(url).status_code, 403)
+        invitation.revoked_at = timezone.now()
+        invitation.save(update_fields=['revoked_at'])
+        HospitalMembership.objects.create(hospital=hospital, user=user, role='assistant',
+                                          google_subject='subject-associated')
+        self.assertEqual(client.post(url, {}).status_code, 403)
+        self.assertEqual(client.get(reverse('workspace_application', args=[application.pk])).status_code, 403)
+        self.assertEqual(client.get(reverse('workspace_interest')).status_code, 403)
+        self.assertEqual(WorkspaceApplication.objects.count(), 1)
+        self.assertEqual(self.login(self.user('different-account')).get(url).status_code, 200)
 
     def test_actual_google_callback_only_allows_new_applicant_via_application_intent(self):
         page = self.client.get(reverse('workspace_interest'))
@@ -182,6 +200,13 @@ class ApplicationTests(TestCase):
         self.assertEqual(platform.post(grant).status_code, 400)
         payment.refunded_at = None
         payment.save(update_fields=['refunded_at'])
+        existing = Hospital.objects.create(name='Synthetic Existing Hospital')
+        invitation = HospitalInvitation.objects.create(hospital=existing, email=user.email, role='doctor')
+        self.assertEqual(platform.post(grant).status_code, 400)
+        application.refresh_from_db()
+        self.assertIsNone(application.approved_invitation_id)
+        invitation.delete()
+        existing.delete()
         with patch('users.application_views.send_application_email', return_value=True) as send:
             self.assertRedirects(platform.post(grant), reverse('platform_applications'))
             self.assertRedirects(platform.post(grant), reverse('platform_applications'))

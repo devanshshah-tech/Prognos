@@ -18,7 +18,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from .application_models import ApplicationPayment, PRICE_PAISE, WorkspaceApplication
 from .models import Hospital, HospitalMembership
-from .workspace_access import authoritative_google_email, is_platform_admin, verified_google_accounts
+from .workspace_access import already_associated, authoritative_google_email, is_platform_admin, verified_google_accounts
 from .workspace_views import audit, mfa_required, new_invitation
 
 
@@ -75,6 +75,10 @@ def otp_digest(application, code):
 @require_GET
 def interest(request):
     require_applications_enabled()
+    if request.user.is_authenticated:
+        email, subject = applicant_identity(request)
+        if already_associated(request.user, email, subject):
+            return render(request, 'applications/associated.html', status=403)
     return render(request, 'applications/interest.html', {'prices': PRICE_LABELS,
                                                          'email_configured': application_email_configured()})
 
@@ -85,6 +89,8 @@ def interest(request):
 def applications(request):
     require_applications_enabled()
     email, subject = applicant_identity(request)
+    if already_associated(request.user, email, subject):
+        return render(request, 'applications/associated.html', status=403)
     records = WorkspaceApplication.objects.filter(user=request.user, google_subject=subject, email=email).order_by('-created_at')
     existing = records.filter(approved_invitation__isnull=True).first()
     if existing:
@@ -168,6 +174,8 @@ def application_detail(request, application_id):
     records = WorkspaceApplication.objects.filter(user=request.user, google_subject=subject, email=email)
     form = VerificationForm()
     application = get_object_or_404(records, pk=application_id)
+    if not application.approved_invitation_id and already_associated(request.user, email, subject):
+        return render(request, 'applications/associated.html', status=403)
     edit_form = ApplicationForm(instance=application) if not application.email_verified_at else None
     if request.method == 'POST':
         code_to_send = None
@@ -245,6 +253,8 @@ def grant_application_access(request, application_id):
                 and authoritative_google_email(profile, application.email)
                 and (profile.get('email_verified') is True or profile.get('verified_email') is True)):
             return HttpResponseBadRequest('The applicant Google identity must be reviewed first.')
+        if already_associated(application.user, application.email, application.google_subject):
+            return HttpResponseBadRequest('This Google account already has access or an invitation. Use a different account.')
         hospital = Hospital.objects.create(name=application.workspace_name, workspace_type=application.workspace_type)
         application.approved_invitation = new_invitation(hospital, application.email, HospitalMembership.Role.OWNER)
         application.approved_at = timezone.now()

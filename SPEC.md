@@ -2,6 +2,8 @@
 
 ## Scope and decisions
 
+New workspace applications require a separate verified Google account with no active membership, pending invitation, platform access or legacy clinical access. Check eligibility when starting or continuing an application and again before granting access. Approved applications remain viewable for invitation acceptance.
+
 Home and the workspace directory name single-type memberships Hospital Workspace or Clinic Workspace. Mixed memberships use Choose Workspace. Single-clinic accounts can open their dashboard directly. The homepage shows Workspace applications only for signed-in prospective applicants without existing clinical access, workspace membership, pending invitations or administrative access. Public registration and platform application review remain available when enabled.
 
 While Pillow 13.0.0 has no published fix for CVE-2026-137940, Django blocks imports of both ImageMath modules. The dependency audit permits that finding alone after verifying the import block. Remove the exception and guard when upgrading to a patched release.

@@ -12,6 +12,7 @@ from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
+from .access import active_grant, can_manage_legacy_access, can_review
 from .case_numbers import ANAND, TF
 from .models import Hospital, HospitalDriveConnection, HospitalInvitation, HospitalMembership, PlatformAdministrator, Visit, VisitReviewGrant
 
@@ -54,6 +55,17 @@ def workspace_signin_allowed(sociallogin, verified):
         return False
     return HospitalMembership.objects.filter(user=sociallogin.user, google_subject=subject,
         active=True, hospital__active=True).exists()
+
+
+def already_associated(user, email, subject):
+    return (
+        HospitalMembership.objects.filter(active=True).filter(
+            Q(user=user) | Q(google_subject=subject)).exists()
+        or HospitalInvitation.pending().filter(email__iexact=email).exists()
+        or PlatformAdministrator.objects.filter(active=True).filter(
+            Q(google_subject=subject) | Q(email__iexact=email)).exists()
+        or can_review(user) or can_manage_legacy_access(user) or active_grant(email)
+    )
 
 
 def active_memberships(request):
