@@ -1,18 +1,29 @@
 <section class="card">
-  <h2>Members &amp; access</h2>
+  <div class="card-header">
+    <h2>Members &amp; access</h2>
+  </div>
   {% for group in member_groups %}
-    <h3>{{ group.label }}</h3>
-    {% if group.rows %}
-      <div class="access-table-wrap"><table>
-        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Access expiry</th>{% if manage_invitations %}<th>Action</th>{% endif %}</tr></thead>
-        <tbody>
-        {% for row in group.rows %}
-          <tr><td>{{ row.name|default:"-" }}</td><td>{{ row.email }}</td><td>{{ row.role }}</td>
-            <td>{{ row.status }}</td><td>{{ row.expires|date:"j M Y, H:i T"|default:"-" }}</td>
-            {% if manage_invitations %}<td>{% if row.invitation_id %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="revoke_invitation"><input type="hidden" name="invitation_id" value="{{ row.invitation_id }}"><button class="secondary">Revoke invitation</button></form>{% endif %}</td>{% endif %}</tr>
-        {% endfor %}
-        </tbody>
-      </table></div>
-    {% else %}<p>No members or invitations.</p>{% endif %}
+    <div class="member-group">
+      <h3>{{ group.label }}</h3>
+      {% if group.rows %}
+        <div class="access-table-wrap"><table>
+          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Access expiry</th>{% if manage_invitations %}<th>Action</th>{% endif %}</tr></thead>
+          <tbody>
+          {% for row in group.rows %}
+            <tr>
+              <td>{{ row.name|default:"-" }}</td>
+              <td>{{ row.email }}</td>
+              <td>{{ row.role }}</td>
+              <td><span class="status-pill {% if row.status == 'Active' %}is-active{% elif row.status == 'Pending' or row.status == 'Invited' %}is-info{% elif row.status == 'Suspended' or row.status == 'Expired' %}is-warning{% elif row.status == 'Revoked' %}is-danger{% else %}is-plain{% endif %}">{{ row.status }}</span></td>
+              <td class="tabular">{{ row.expires|date:"j M Y, H:i T"|default:"-" }}</td>
+              {% if manage_invitations %}<td>{% if row.invitation_id %}<form method="post" style="margin: 0;">{% csrf_token %}<input type="hidden" name="action" value="revoke_invitation"><input type="hidden" name="invitation_id" value="{{ row.invitation_id }}"><button class="secondary button-sm">Revoke invitation</button></form>{% endif %}</td>{% endif %}
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table></div>
+      {% else %}
+        <p class="member-group-empty">No members or invitations.</p>
+      {% endif %}
+    </div>
   {% endfor %}
 </section>

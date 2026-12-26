@@ -2,70 +2,129 @@
 {% block title %}Manage {{ hospital.name }}{% endblock %}
 {% block content %}
 <section class="card">
-  <h1>{{ hospital.name }}</h1>
-  <p>{{ hospital.get_workspace_type_display }} &middot; <strong>{{ hospital.status_label }}</strong></p>
+  <div class="records-heading">
+    <div>
+      <p class="eyebrow">{{ hospital.get_workspace_type_display }} workspace</p>
+      <h1>{{ hospital.name }}</h1>
+      <p class="records-context"><span class="status-pill {% if hospital.deleted_at %}is-danger{% elif hospital.active %}is-active{% else %}is-warning{% endif %}">{{ hospital.status_label }}</span></p>
+    </div>
+    <a class="button secondary button-sm" href="{% url 'platform_hospitals' %}">Back to manage hospitals and clinics</a>
+  </div>
+
   {% if hospital.active %}
-    <p>Suspension disables workspace access for its members.</p>
-    <form method="post">{% csrf_token %}
-      <input type="hidden" name="action" value="suspend">
-      <button>Suspend workspace</button>
-    </form>
-    <p><a class="button secondary" href="{% url 'hospital_home' hospital.pk %}">Open {% if hospital.is_clinic %}clinic{% else %}hospital{% endif %} workspace</a></p>
+    <p class="muted">Suspension disables workspace access for its members.</p>
+    <div class="actions">
+      <form method="post">{% csrf_token %}
+        <input type="hidden" name="action" value="suspend">
+        <button>Suspend workspace</button>
+      </form>
+      <a class="button secondary" href="{% url 'hospital_home' hospital.pk %}">Open {% if hospital.is_clinic %}clinic{% else %}hospital{% endif %} workspace</a>
+    </div>
     {% if hospital.is_clinic %}
-    <h2>Upgrade to hospital</h2>
-    <p>Enable multiple treating doctors and hospital administrators. Existing records, access and Drive connection are retained.</p>
-    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="upgrade">
-      <p><label><input type="checkbox" name="confirm_upgrade" value="{{ hospital.pk }}" required> Confirm upgrade to hospital</label></p>
-      <button class="secondary">Upgrade to hospital</button>
-    </form>
+      <div class="subsection">
+        <h3>Upgrade to hospital</h3>
+        <p class="muted">Enable multiple treating doctors and hospital administrators. Existing records, access and Drive connection are retained.</p>
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="upgrade">
+          <p><label><input type="checkbox" name="confirm_upgrade" value="{{ hospital.pk }}" required> Confirm upgrade to hospital</label></p>
+          <button class="secondary">Upgrade to hospital</button>
+        </form>
+      </div>
     {% endif %}
   {% elif not hospital.deleted_at %}
-    <form method="post">{% csrf_token %}
-      <input type="hidden" name="action" value="reactivate"><button>Reactivate workspace</button>
-    </form>
-    <h2>Delete workspace</h2>
-    <p>Deletion permanently closes workspace access. Patient records, photos and audit history are retained.</p>
-    {% if hospital.legacy_capture_location %}<p class="notice">Original capture also uses this hospital&rsquo;s treating doctor roster. Deletion can prevent further original capture.</p>{% endif %}
-    <form method="post">{% csrf_token %}
-      <input type="hidden" name="action" value="delete">
-      <p><label><input type="checkbox" name="confirm_delete" value="{{ hospital.pk }}" required> Confirm permanent workspace deletion</label></p>
-      <button class="secondary">Delete workspace</button>
-    </form>
+    <div class="actions">
+      <form method="post">{% csrf_token %}
+        <input type="hidden" name="action" value="reactivate"><button>Reactivate workspace</button>
+      </form>
+    </div>
+    <div class="subsection">
+      <h3>Delete workspace</h3>
+      <p class="muted">Deletion permanently closes workspace access. Patient records, photos and audit history are retained.</p>
+      {% if hospital.legacy_capture_location %}<p class="notice notice-warning">Original capture also uses this hospital&rsquo;s treating doctor roster. Deletion can prevent further original capture.</p>{% endif %}
+      <form method="post">{% csrf_token %}
+        <input type="hidden" name="action" value="delete">
+        <p><label><input type="checkbox" name="confirm_delete" value="{{ hospital.pk }}" required> Confirm permanent workspace deletion</label></p>
+        <button class="secondary">Delete workspace</button>
+      </form>
+    </div>
   {% else %}
-    <p>Workspace access has been permanently closed. Existing records, photos and audit history are retained.</p>
+    <p class="notice">Workspace access has been permanently closed. Existing records, photos and audit history are retained.</p>
   {% endif %}
-  <p><a href="{% url 'platform_hospitals' %}">Back to manage hospitals and clinics</a></p>
 </section>
+
 <section class="card" id="administrators">
-  <h2>{% if hospital.is_clinic %}Manage clinic doctor{% else %}Manage hospital administrators{% endif %}</h2>
+  <div class="card-header">
+    <h2>{% if hospital.is_clinic %}Manage clinic doctor{% else %}Manage hospital administrators{% endif %}</h2>
+  </div>
   {% if hospital.active and can_invite_owner or hospital.active and form.errors %}
-    <form method="post">{% csrf_token %}
-      <input type="hidden" name="action" value="invite">
-      {{ form.as_p }}<button>{% if hospital.is_clinic %}Invite clinic doctor{% else %}Invite hospital administrator{% endif %}</button>
-    </form>
+    <div class="card-subtle">
+      <form method="post" class="records-filters" style="border-top: 0; padding-top: 0;">{% csrf_token %}
+        <input type="hidden" name="action" value="invite">
+        {{ form.as_p }}
+        <button>{% if hospital.is_clinic %}Invite clinic doctor{% else %}Invite hospital administrator{% endif %}</button>
+      </form>
+    </div>
   {% endif %}
-  <h3>{% if hospital.is_clinic %}Clinic doctor{% else %}Administrators{% endif %}</h3>
-  {% for member in owner_members %}
-    <div class="actions">
-      <span>{{ member.user.get_full_name|default:member.user.email }} &middot; {{ member.user.email }} &middot; {% if member.active and member.user.is_active %}Active{% else %}Suspended{% endif %}</span>
-      {% if hospital.active %}
-        {% if member.active and active_owner_count > 1 %}
-          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="revoke_owner"><input type="hidden" name="member_id" value="{{ member.pk }}"><button class="secondary">Revoke administrator access</button></form>
-        {% elif not member.active and member.user.is_active %}
-          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="restore_owner"><input type="hidden" name="member_id" value="{{ member.pk }}"><button class="secondary">Restore access</button></form>
-        {% endif %}
-      {% endif %}
-    </div>
-  {% empty %}<p>No {% if hospital.is_clinic %}doctor has{% else %}administrators have{% endif %} accepted invitations.</p>{% endfor %}
-  <h3>{% if hospital.is_clinic %}Doctor invitation{% else %}Administrator invitations{% endif %}</h3>
-  {% for invite in owner_invites %}
-    <div class="actions">
-      <span>{{ invite.email }} &middot; {% if invite.expires_at > now %}Invited{% else %}Expired{% endif %} &middot; {{ invite.expires_at|date:"j M Y, H:i T" }}</span>
-      {% if hospital.active %}
-        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="revoke_invitation"><input type="hidden" name="invitation_id" value="{{ invite.pk }}"><button class="secondary">Revoke invitation</button></form>
-      {% endif %}
-    </div>
-  {% empty %}<p>No pending invitations.</p>{% endfor %}
+
+  <div class="subsection">
+    <h3>{% if hospital.is_clinic %}Clinic doctor{% else %}Administrators{% endif %}</h3>
+    {% if owner_members %}
+      <div class="list-rows">
+        {% for member in owner_members %}
+          <div class="list-row">
+            <div class="list-row-main">
+              <div class="list-row-title">
+                <span>{{ member.user.get_full_name|default:member.user.email }}</span>
+                <span class="status-pill {% if member.active and member.user.is_active %}is-active{% else %}is-warning{% endif %}">{% if member.active and member.user.is_active %}Active{% else %}Suspended{% endif %}</span>
+              </div>
+              <div class="list-row-meta">
+                <span>{{ member.user.email }}</span>
+              </div>
+            </div>
+            {% if hospital.active %}
+              <div class="list-row-actions">
+                {% if member.active and active_owner_count > 1 %}
+                  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="revoke_owner"><input type="hidden" name="member_id" value="{{ member.pk }}"><button class="secondary button-sm">Revoke administrator access</button></form>
+                {% elif not member.active and member.user.is_active %}
+                  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="restore_owner"><input type="hidden" name="member_id" value="{{ member.pk }}"><button class="secondary button-sm">Restore access</button></form>
+                {% endif %}
+              </div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="member-group-empty">No {% if hospital.is_clinic %}doctor has{% else %}administrators have{% endif %} accepted invitations.</p>
+    {% endif %}
+  </div>
+
+  <div class="subsection">
+    <h3>{% if hospital.is_clinic %}Doctor invitation{% else %}Administrator invitations{% endif %}</h3>
+    {% if owner_invites %}
+      <div class="list-rows">
+        {% for invite in owner_invites %}
+          <div class="list-row">
+            <div class="list-row-main">
+              <div class="list-row-title">
+                <span>{{ invite.email }}</span>
+                <span class="status-pill {% if invite.expires_at > now %}is-info{% else %}is-warning{% endif %}">{% if invite.expires_at > now %}Invited{% else %}Expired{% endif %}</span>
+              </div>
+              <div class="list-row-meta">
+                <span class="tabular">{{ invite.expires_at|date:"j M Y, H:i T" }}</span>
+              </div>
+            </div>
+            {% if hospital.active %}
+              <div class="list-row-actions">
+                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="revoke_invitation"><input type="hidden" name="invitation_id" value="{{ invite.pk }}"><button class="secondary button-sm">Revoke invitation</button></form>
+              </div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="member-group-empty">No pending invitations.</p>
+    {% endif %}
+  </div>
 </section>
+
 {% include 'workspaces/member_groups.html' %}
 {% endblock %}

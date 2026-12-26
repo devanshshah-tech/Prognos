@@ -2246,6 +2246,43 @@ article.card li {
   }
 }
 
+/* Subsection spacing inside cards (admin & roster groups) */
+.subsection {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.subsection:first-of-type {
+  margin-top: 1rem;
+}
+
+.subsection > h3 {
+  margin: 0 0 0.75rem;
+}
+
+.member-group + .member-group {
+  margin-top: 1.5rem;
+}
+
+.member-group > h3 {
+  margin: 0 0 0.65rem;
+}
+
+.member-group-empty {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.access-table-wrap table {
+  min-width: 42rem;
+}
+
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
