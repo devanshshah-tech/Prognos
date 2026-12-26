@@ -1,8 +1,11 @@
 import base64
 import binascii
 from datetime import timedelta
+import io
 import secrets
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+import qrcode
 import requests
 from allauth.socialaccount.models import SocialAccount
 from django import forms
@@ -88,7 +91,36 @@ def decode_manual_qr_image():
     return None, None
 
 
+def build_manual_upi_uri(amount_rupees=None):
+    raw = (settings.MANUAL_UPI_UPI_URI or '').strip()
+    if not raw:
+        return ''
+    parts = urlsplit(raw)
+    if parts.scheme.lower() != 'upi' or parts.netloc.lower() != 'pay':
+        return ''
+    params = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=False) if k.lower() != 'am']
+    if not any(k.lower() == 'pa' and v.strip() for k, v in params):
+        return ''
+    if amount_rupees is not None:
+        params.append(('am', f'{amount_rupees:.2f}'))
+    if not any(k.lower() == 'cu' for k, _ in params):
+        params.append(('cu', 'INR'))
+    return urlunsplit(('upi', 'pay', '', urlencode(params), ''))
+
+
+def render_manual_qr_png(amount_rupees):
+    uri = build_manual_upi_uri(amount_rupees)
+    if not uri:
+        return None
+    img = qrcode.make(uri)
+    buf = io.BytesIO()
+    img.save(buf, format='PNG')
+    return buf.getvalue()
+
+
 def manual_qr_configured():
+    if build_manual_upi_uri():
+        return True
     data, _ = decode_manual_qr_image()
     return data is not None
 
@@ -324,7 +356,7 @@ def application_payment_qr(request, application_id):
     if is_platform_admin(request):
         if response := mfa_required(request):
             return response
-        get_object_or_404(WorkspaceApplication, pk=application_id)
+        application = get_object_or_404(WorkspaceApplication, pk=application_id)
     else:
         email, subject = applicant_identity(request)
         application = get_object_or_404(
@@ -336,7 +368,11 @@ def application_payment_qr(request, application_id):
         )
         if not application.approved_invitation_id and already_associated(request.user, email, subject):
             raise PermissionDenied
-    data, content_type = decode_manual_qr_image()
+    generated = render_manual_qr_png(application.amount_rupees)
+    if generated is not None:
+        data, content_type = generated, 'image/png'
+    else:
+        data, content_type = decode_manual_qr_image()
     if data is None:
         raise Http404
     response = HttpResponse(data, content_type=content_type)

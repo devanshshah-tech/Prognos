@@ -371,3 +371,25 @@ class ApplicationTests(TestCase):
             self.assertIsNotNone(application.approved_invitation_id)
             self.assertEqual(application.approved_invitation.hospital.workspace_type, Hospital.Type.CLINIC)
             self.assertFalse(application.email_verified_at)
+
+    def test_manual_upi_uri_renders_private_qr_png_with_exact_amount(self):
+        applicant = self.user('upi-uri-applicant')
+        client = self.login(applicant)
+        application = self.create_application(client, 'hospital')
+        qr_url = reverse('workspace_application_qr', args=[application.pk])
+        with override_settings(
+            MANUAL_UPI_QR_ENABLED=True,
+            MANUAL_UPI_UPI_URI='upi://pay?pa=synthetic@upi&pn=Clinic&cu=INR',
+            MANUAL_UPI_QR_IMAGE_DATA='',
+        ):
+            page = client.get(reverse('workspace_application', args=[application.pk]))
+            self.assertContains(page, qr_url)
+            qr_resp = client.get(qr_url)
+            self.assertEqual(qr_resp.status_code, 200)
+            self.assertEqual(qr_resp['Content-Type'], 'image/png')
+            self.assertIn('no-store', qr_resp['Cache-Control'])
+            self.assertTrue(qr_resp.content.startswith(b'\x89PNG\r\n\x1a\n'))
+            from users.application_views import build_manual_upi_uri
+            uri = build_manual_upi_uri(application.amount_rupees)
+            self.assertIn('am=9999.00', uri)
+            self.assertIn('pa=synthetic%40upi', uri)
