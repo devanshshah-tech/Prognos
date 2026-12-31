@@ -17,5 +17,7 @@ if __name__ == '__main__':
         # Use only behind the managed host's sanitizing reverse proxy.
         proxy = {'trusted_proxy': '*', 'trusted_proxy_count': 1,
             'trusted_proxy_headers': {'x-forwarded-proto'}}
-    serve(application, host=host, port=port, threads=int(os.getenv('WEB_THREADS', '4')),
+    threads = int(os.getenv('WEB_THREADS', '8'))
+    channel_timeout = int(os.getenv('WAITRESS_CHANNEL_TIMEOUT', '60'))
+    serve(application, host=host, port=port, threads=threads, channel_timeout=channel_timeout,
         max_request_body_size=27262976, clear_untrusted_proxy_headers=True, **proxy)

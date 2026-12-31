@@ -15,6 +15,7 @@ Including another URLconf
 """
 from django.conf import settings
 from django.contrib import admin
+from django.templatetags.static import static
 from django.urls import path, include, re_path
 from django.http import Http404
 from django.shortcuts import redirect
@@ -32,7 +33,12 @@ def unavailable_password_route(request):
     raise Http404
 
 
+def favicon_redirect(request):
+    return redirect(static('favicon.ico'), permanent=True)
+
+
 urlpatterns = [
+    path('favicon.ico', favicon_redirect),
     path('admin/', admin.site.urls),  # Admin login works with Django's default login page
     path('accounts/login/', user_login_redirect),
     re_path(r'^accounts/password/', unavailable_password_route),
